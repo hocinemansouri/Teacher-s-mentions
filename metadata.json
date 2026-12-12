@@ -1,0 +1,6 @@
+{
+  "name": "ملاحظات الاستاذ",
+  "description": "تطبيق ويب يعمل دون اتصال بالإنترنت لاستيراد ملفات Excel الخاصة بنقاط التلاميذ وإضافة ملاحظات الأستاذ تلقائياً حسب الشروط والمعايير المحددة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
