@@ -8,7 +8,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { ConditionOperator, GradingRule, RulePreset, SemanticTone } from '../types';
-import { OPERATOR_LABELS, TONE_STYLES } from '../utils/ruleEngine';
+import { isPureNumericText, OPERATOR_LABELS, TONE_STYLES } from '../utils/ruleEngine';
 
 interface RuleBuilderProps {
   rules: GradingRule[];
@@ -252,15 +252,24 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
                   <div className="sm:col-span-4">
                     <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                      التقدير (العمود I)
+                      التقدير النصي (العمود I)
                     </label>
                     <input
                       type="text"
                       value={rule.appreciation}
                       onChange={(e) => updateRule(rule.id, { appreciation: e.target.value })}
-                      placeholder="حسن، جيد، ضعيف..."
-                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                      placeholder="ممتاز، جيد جداً، جيد، حسن، متوسط..."
+                      className={`h-9 w-full rounded-lg border bg-white px-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                        isPureNumericText(rule.appreciation)
+                          ? 'border-amber-500 focus:border-amber-600'
+                          : 'border-slate-200 focus:border-emerald-600'
+                      }`}
                     />
+                    {isPureNumericText(rule.appreciation) && (
+                      <p className="mt-1 text-[10px] font-medium text-amber-700">
+                        العمود I مخصص للتقديرات النصية (ممتاز، جيد...) وليس للأرقام
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-6">
@@ -320,8 +329,17 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
                   onChangeFallback(e.target.value, fallbackGuidance, fallbackTone)
                 }
                 placeholder="التقدير (مثلاً: ممتاز)"
-                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                className={`h-9 w-full rounded-lg border bg-white px-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                  isPureNumericText(fallbackAppreciation)
+                    ? 'border-amber-500 focus:border-amber-600'
+                    : 'border-slate-200 focus:border-emerald-600'
+                }`}
               />
+              {isPureNumericText(fallbackAppreciation) && (
+                <p className="mt-1 text-[10px] font-medium text-amber-700">
+                  أدخل تقديراً نصياً (مثل: ممتاز) وليس رقماً
+                </p>
+              )}
             </div>
             <div className="sm:col-span-6">
               <input

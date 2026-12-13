@@ -96,7 +96,7 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'lt',
         value1: '12',
         value2: '',
-        appreciation: 'مقبول',
+        appreciation: 'متوسط',
         guidance: 'نتائج متوسطة، بإمكانك تحقيق الأفضل بالمثابرة',
         tone: 'sky',
       },
@@ -115,7 +115,16 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         value1: '16',
         value2: '',
         appreciation: 'جيد',
-        guidance: 'أحسنت، نتائج جيدة ومشجعة جداً',
+        guidance: 'نتائج جيدة، أحسنت وواصل العمل',
+        tone: 'emerald',
+      },
+      {
+        id: 'r7',
+        operator: 'lt',
+        value1: '18',
+        value2: '',
+        appreciation: 'جيد جداً',
+        guidance: 'أحسنت، نتائج جيدة جداً ومشرفة',
         tone: 'emerald',
       },
     ],
@@ -232,6 +241,154 @@ export const BUILTIN_PRESETS: RulePreset[] = [
       },
     ],
   },
+  {
+    id: 'preset-20-english',
+    name: 'سلم 20 بالإنجليزية (Excellent / Very Good / Good)',
+    description: 'تقديرات نصية باللغة الإنجليزية مع إرشادات مناسبة',
+    scaleLabel: '0 — 20',
+    fallbackAppreciation: 'Excellent',
+    fallbackGuidance: 'Outstanding work, keep it up!',
+    fallbackTone: 'emerald',
+    rules: [
+      {
+        id: 'e1',
+        operator: 'empty',
+        value1: '',
+        value2: '',
+        appreciation: 'Absent',
+        guidance: 'Missing grades',
+        tone: 'slate',
+      },
+      {
+        id: 'e2',
+        operator: 'lt',
+        value1: '8',
+        value2: '',
+        appreciation: 'Weak',
+        guidance: 'Needs serious revision and follow-up',
+        tone: 'rose',
+      },
+      {
+        id: 'e3',
+        operator: 'lt',
+        value1: '10',
+        value2: '',
+        appreciation: 'Insufficient',
+        guidance: 'Make more effort to improve',
+        tone: 'amber',
+      },
+      {
+        id: 'e4',
+        operator: 'lt',
+        value1: '12',
+        value2: '',
+        appreciation: 'Average',
+        guidance: 'Acceptable work, you can do better',
+        tone: 'sky',
+      },
+      {
+        id: 'e5',
+        operator: 'lt',
+        value1: '14',
+        value2: '',
+        appreciation: 'Fairly Good',
+        guidance: 'Good progress, keep working',
+        tone: 'sky',
+      },
+      {
+        id: 'e6',
+        operator: 'lt',
+        value1: '16',
+        value2: '',
+        appreciation: 'Good',
+        guidance: 'Good results, well done',
+        tone: 'emerald',
+      },
+      {
+        id: 'e7',
+        operator: 'lt',
+        value1: '18',
+        value2: '',
+        appreciation: 'Very Good',
+        guidance: 'Very good performance, keep going',
+        tone: 'emerald',
+      },
+    ],
+  },
+  {
+    id: 'preset-20-french',
+    name: 'سلم 20 بالفرنسية (Très bien / Bien / Passable)',
+    description: 'تقديرات نصية باللغة الفرنسية (Mention) مع إرشادات تربوية',
+    scaleLabel: '0 — 20',
+    fallbackAppreciation: 'Excellent',
+    fallbackGuidance: 'Excellent travail, continue ainsi',
+    fallbackTone: 'emerald',
+    rules: [
+      {
+        id: 'f1',
+        operator: 'empty',
+        value1: '',
+        value2: '',
+        appreciation: 'Absent',
+        guidance: 'Notes manquantes',
+        tone: 'slate',
+      },
+      {
+        id: 'f2',
+        operator: 'lt',
+        value1: '8',
+        value2: '',
+        appreciation: 'Faible',
+        guidance: 'Résultats faibles, redoublez d’efforts',
+        tone: 'rose',
+      },
+      {
+        id: 'f3',
+        operator: 'lt',
+        value1: '10',
+        value2: '',
+        appreciation: 'Insuffisant',
+        guidance: 'Doit travailler davantage',
+        tone: 'amber',
+      },
+      {
+        id: 'f4',
+        operator: 'lt',
+        value1: '12',
+        value2: '',
+        appreciation: 'Passable',
+        guidance: 'Travail moyen, peut mieux faire',
+        tone: 'sky',
+      },
+      {
+        id: 'f5',
+        operator: 'lt',
+        value1: '14',
+        value2: '',
+        appreciation: 'Assez bien',
+        guidance: 'Résultats satisfaisants, continuez',
+        tone: 'sky',
+      },
+      {
+        id: 'f6',
+        operator: 'lt',
+        value1: '16',
+        value2: '',
+        appreciation: 'Bien',
+        guidance: 'Bon travail, félicitations',
+        tone: 'emerald',
+      },
+      {
+        id: 'f7',
+        operator: 'lt',
+        value1: '18',
+        value2: '',
+        appreciation: 'Très bien',
+        guidance: 'Très bons résultats, continuez ainsi',
+        tone: 'emerald',
+      },
+    ],
+  },
 ];
 
 export function parseNumericCell(raw: CellValue): number | null {
@@ -243,7 +400,7 @@ export function parseNumericCell(raw: CellValue): number | null {
     .trim()
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
-    .replace(/[،,]/g, '.')
+    .replace(/[،,٫]/g, '.')
     .replace(/%$/, '')
     .trim();
   if (!str) return null;
@@ -255,6 +412,11 @@ export function isCellEmpty(raw: CellValue): boolean {
   if (raw === null || raw === undefined) return true;
   if (typeof raw === 'string' && raw.trim() === '') return true;
   return false;
+}
+
+export function isPureNumericText(raw: CellValue): boolean {
+  if (isCellEmpty(raw)) return false;
+  return parseNumericCell(raw) !== null;
 }
 
 /**
@@ -449,7 +611,7 @@ export function evaluateRules(
 }
 
 const CUSTOM_PRESETS_KEY = 'ostad_remarks_custom_presets_v2';
-const ACTIVE_CONFIG_KEY = 'ostad_remarks_active_rules_v2';
+const ACTIVE_CONFIG_KEY = 'ostad_remarks_active_rules_v3';
 
 export function loadCustomPresets(): RulePreset[] {
   try {
@@ -481,6 +643,12 @@ export function loadSavedActiveRules(): {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed?.rules)) {
+      const hasNumericAppreciation = parsed.rules.some(
+        (r: GradingRule) => isPureNumericText(r?.appreciation)
+      );
+      if (hasNumericAppreciation || isPureNumericText(parsed?.fallbackAppreciation)) {
+        return null;
+      }
       return parsed;
     }
     return null;

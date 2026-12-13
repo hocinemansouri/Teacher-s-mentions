@@ -57,21 +57,37 @@ export async function parseExcelFile(file: File): Promise<ParsedWorkbookResult> 
 
   const sheets: SheetData[] = workbook.SheetNames.map((name) => {
     const ws = workbook.Sheets[name];
+    const refStr = ws['!ref'] || 'A1';
+    const decoded = XLSX.utils.decode_range(refStr);
+    const anchoredRange = {
+      s: { r: 0, c: 0 },
+      e: { r: Math.max(0, decoded.e.r), c: Math.max(0, decoded.e.c) },
+    };
+
     const rows = XLSX.utils.sheet_to_json<CellValue[]>(ws, {
       header: 1,
       defval: '',
       blankrows: true,
+      range: anchoredRange,
     });
-    const maxCols = rows.reduce((max, r) => Math.max(max, r.length), 0);
+    const maxCols = Math.max(
+      anchoredRange.e.c + 1,
+      rows.reduce((max, r) => Math.max(max, r.length), 0)
+    );
     const normalized = rows.map((r) => {
       const copy = [...r];
       while (copy.length < maxCols) copy.push('');
       return copy;
     });
+    const merges = (ws['!merges'] || []).map((m) => ({
+      s: { r: m.s.r, c: m.s.c },
+      e: { r: m.e.r, c: m.e.c },
+    }));
     return {
       name,
       rows: normalized,
       protection: protectionMap[name] || emptyProtectionMeta(),
+      merges,
     };
   });
 
@@ -153,8 +169,8 @@ export function createSampleWorkbook(): ParsedWorkbookResult {
     rawBuffer: outArray,
     workbook: wb,
     sheets: [
-      { name: 'القسم 1 م 1', rows: sheet1Data, protection: emptyProtectionMeta() },
-      { name: 'القسم 1 م 2', rows: sheet2Data, protection: emptyProtectionMeta() },
+      { name: 'القسم 1 م 1', rows: sheet1Data, protection: emptyProtectionMeta(), merges: [] },
+      { name: 'القسم 1 م 2', rows: sheet2Data, protection: emptyProtectionMeta(), merges: [] },
     ],
   };
 }
@@ -198,18 +214,53 @@ export function downloadBlankTemplate(): void {
   XLSX.writeFile(wb, 'نموذج_كشف_النقاط_E_G_H.xlsx');
 }
 
+function normalizeHeaderText(val: CellValue): string {
+  return String(val ?? '')
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .trim()
+    .toLowerCase();
+}
+
+function getEffectiveHeaderText(
+  rows: CellValue[][],
+  merges: SheetData['merges'],
+  rowIdx: number,
+  colIdx: number
+): string {
+  const direct = rows[rowIdx]?.[colIdx];
+  const directStr = direct !== undefined && direct !== null ? String(direct).trim() : '';
+  if (directStr) return directStr;
+  if (!merges || merges.length === 0) return '';
+
+  for (const m of merges) {
+    if (
+      rowIdx >= m.s.r &&
+      rowIdx <= m.e.r &&
+      colIdx >= m.s.c &&
+      colIdx <= m.e.c
+    ) {
+      const origin = rows[m.s.r]?.[m.s.c];
+      const originStr = origin !== undefined && origin !== null ? String(origin).trim() : '';
+      if (originStr) return originStr;
+    }
+  }
+  return '';
+}
+
 export function getColumnOptions(
   rows: CellValue[][],
   headerRowIndex: number,
-  protection?: SheetProtectionMeta
+  protection?: SheetProtectionMeta,
+  merges?: SheetData['merges']
 ): ColumnOption[] {
   const maxCols = rows.reduce((max, r) => Math.max(max, r.length), 0);
-  const headerRow = rows[headerRowIndex] || [];
   const options: ColumnOption[] = [];
   for (let i = 0; i < maxCols; i++) {
     const letter = colIndexToLetter(i);
-    const rawLabel = headerRow[i];
-    const clean = rawLabel !== undefined && rawLabel !== null ? String(rawLabel).trim() : '';
+    const clean = getEffectiveHeaderText(rows, merges, headerRowIndex, i);
     const hasUnlockedCells = protection?.isProtected
       ? protection.unlockedColumns.has(i)
       : undefined;
@@ -224,7 +275,7 @@ export function getColumnOptions(
 }
 
 export function detectSheetMapping(sheet: SheetData): SheetMapping {
-  const { rows } = sheet;
+  const { rows, merges } = sheet;
   const maxCols = rows.reduce((max, r) => Math.max(max, r.length), 0);
 
   if (rows.length === 0) {
@@ -261,14 +312,16 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
     'الاختبار',
     'الملاحظ',
     'التقدير',
-    'الإرشاد',
+    'تقدير',
     'الارشاد',
-    'النقطة',
+    'توجيه',
+    'النقطه',
     'nom',
     'prenom',
     'moy',
     'note',
     'observation',
+    'appreciation',
     'name',
     'average',
     'grade',
@@ -276,13 +329,16 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
 
   let headerRowIndex = 0;
   let bestScore = -1;
-  for (let r = 0; r < Math.min(rows.length, 25); r++) {
-    const nonEmpty = rows[r].filter((c) => String(c ?? '').trim() !== '');
-    const numericCount = rows[r].filter((c) => parseNumericCell(c) !== null).length;
+  for (let r = 0; r < Math.min(rows.length, 30); r++) {
+    const effectiveCells = Array.from({ length: maxCols }, (_, c) =>
+      getEffectiveHeaderText(rows, merges, r, c)
+    );
+    const nonEmpty = effectiveCells.filter((c) => c !== '');
+    const numericCount = effectiveCells.filter((c) => parseNumericCell(c) !== null).length;
     const textCells = nonEmpty.length - numericCount;
     if (nonEmpty.length < 2 || textCells === 0) continue;
 
-    const rowText = nonEmpty.map((c) => String(c ?? '').toLowerCase()).join(' ');
+    const rowText = normalizeHeaderText(nonEmpty.join(' '));
     const keywordHits = headerKeywords.filter((kw) => rowText.includes(kw)).length;
 
     const nextRow = rows[r + 1] || [];
@@ -295,7 +351,17 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
     }
   }
 
-  const startRowIndex = Math.min(headerRowIndex + 1, Math.max(0, rows.length - 1));
+  // Advance startRowIndex past any vertical merges extending down from headerRowIndex
+  let headerBlockEndRow = headerRowIndex;
+  if (merges && merges.length > 0) {
+    for (const m of merges) {
+      if (m.s.r === headerRowIndex && m.e.r > headerBlockEndRow && m.e.r <= headerRowIndex + 2) {
+        headerBlockEndRow = m.e.r;
+      }
+    }
+  }
+
+  const startRowIndex = Math.min(headerBlockEndRow + 1, Math.max(0, rows.length - 1));
   let endRowIndex = rows.length - 1;
   while (
     endRowIndex > startRowIndex &&
@@ -316,16 +382,38 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
   let appreciationColIndex = maxCols >= 9 ? 8 : clampCol(Math.max(0, maxCols - 2));
   let guidanceColIndex = maxCols >= 10 ? 9 : clampCol(Math.max(0, maxCols - 1));
 
-  // If header labels explicitly match التقديرات or الإرشادات in another column, detect them
-  const headerRow = rows[headerRowIndex] || [];
-  if (maxCols < 9) {
-    for (let c = 0; c < headerRow.length; c++) {
-      const txt = String(headerRow[c] ?? '').toLowerCase();
-      if (txt.includes('تقدير')) appreciationColIndex = c;
-      if (txt.includes('إرشاد') || txt.includes('ارشاد') || txt.includes('ملاحظ')) {
-        guidanceColIndex = c;
-      }
+  let explicitAppreciationCol: number | null = null;
+  let explicitGuidanceCol: number | null = null;
+
+  for (let c = 0; c < maxCols; c++) {
+    const txt = normalizeHeaderText(getEffectiveHeaderText(rows, merges, headerRowIndex, c));
+    if (!txt) continue;
+
+    if (
+      txt.includes('تقدير') ||
+      txt.includes('تقييم') ||
+      txt.includes('appreciation') ||
+      txt.includes('mention') ||
+      txt.includes('assessment')
+    ) {
+      explicitAppreciationCol = c;
+    } else if (
+      txt.includes('ارشاد') ||
+      txt.includes('توجيه') ||
+      txt.includes('guidance') ||
+      txt.includes('ملاحظ')
+    ) {
+      explicitGuidanceCol = c;
     }
+  }
+
+  if (explicitAppreciationCol !== null) {
+    appreciationColIndex = explicitAppreciationCol;
+  }
+  if (explicitGuidanceCol !== null && explicitGuidanceCol !== appreciationColIndex) {
+    guidanceColIndex = explicitGuidanceCol;
+  } else if (guidanceColIndex === appreciationColIndex && maxCols > appreciationColIndex + 1) {
+    guidanceColIndex = appreciationColIndex + 1;
   }
 
   return {

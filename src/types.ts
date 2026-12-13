@@ -41,10 +41,16 @@ export interface SheetProtectionMeta {
   unlockedColumns: Set<number>;
 }
 
+export interface SheetMergeRange {
+  s: { r: number; c: number };
+  e: { r: number; c: number };
+}
+
 export interface SheetData {
   name: string;
   rows: CellValue[][];
   protection: SheetProtectionMeta;
+  merges?: SheetMergeRange[];
 }
 
 export interface ColumnOption {

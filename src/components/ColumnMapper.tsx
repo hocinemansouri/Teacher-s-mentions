@@ -1,6 +1,12 @@
 import React from 'react';
 import { Calculator, Lock } from 'lucide-react';
-import { AverageFormulaConfig, ColumnOption, SheetMapping, SourceMode } from '../types';
+import {
+  AverageFormulaConfig,
+  ColumnOption,
+  RowEvaluation,
+  SheetMapping,
+  SourceMode,
+} from '../types';
 
 interface ColumnMapperProps {
   totalRows: number;
@@ -9,6 +15,7 @@ interface ColumnMapperProps {
   sheetCount: number;
   isProtected: boolean;
   applyToAllSheets: boolean;
+  sampleEvaluation?: RowEvaluation | null;
   onChangeMapping: (patch: Partial<SheetMapping>) => void;
   onToggleAllSheets: (value: boolean) => void;
 }
@@ -20,6 +27,7 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
   sheetCount,
   isProtected,
   applyToAllSheets,
+  sampleEvaluation,
   onChangeMapping,
   onToggleAllSheets,
 }) => {
@@ -384,6 +392,38 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
             />
             <span>تطبيق نفس القواعد على جميع أوراق الملف ({sheetCount} أوراق)</span>
           </label>
+        )}
+
+        {sampleEvaluation && (
+          <div className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-slate-800">
+            <div className="font-bold text-emerald-900">
+              معاينة النتيجة (الصف {sampleEvaluation.rowIndex + 1}):
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                المعدل المحسوب:{' '}
+                <strong className="font-mono-num text-amber-800">
+                  {sampleEvaluation.calculatedAverage !== null
+                    ? sampleEvaluation.calculatedAverage.toFixed(2)
+                    : '—'}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                العمود {columnOptions[mapping.appreciationColIndex]?.letter || 'I'} (التقدير):{' '}
+                <strong className="text-emerald-800">
+                  {String(sampleEvaluation.finalAppreciation || '—')}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                العمود {columnOptions[mapping.guidanceColIndex]?.letter || 'J'} (الإرشاد):{' '}
+                <strong className="text-slate-900">
+                  {String(sampleEvaluation.finalGuidance || '—')}
+                </strong>
+              </span>
+            </div>
+          </div>
         )}
       </div>
     </section>

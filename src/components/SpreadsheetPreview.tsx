@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { CellValue, RowEvaluation, SheetData, SheetMapping } from '../types';
 import { columnIndexToLetter, isCellUnlocked } from '../utils/excelService';
+import { isPureNumericText } from '../utils/ruleEngine';
 
 interface SpreadsheetPreviewProps {
   fileName: string | null;
@@ -71,8 +72,6 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
     return new Set([mapping.sourceColIndex]);
   }, [mapping]);
 
-  // Show the virtual calculated average column right before the Appreciation column (I)
-  const insertAvgBeforeCol = mapping.appreciationColIndex;
   const showVirtualAvg = mapping.sourceMode === 'formula';
 
   const handleDrop = (e: React.DragEvent) => {
@@ -241,10 +240,12 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
       targetType === 'appreciation'
         ? evalInfo?.isManualAppreciation ?? false
         : evalInfo?.isManualGuidance ?? false;
-    const displayVal =
+    const rawDisplay =
       targetType === 'appreciation'
         ? evalInfo?.finalAppreciation ?? rawCell ?? ''
         : evalInfo?.finalGuidance ?? rawCell ?? '';
+    const displayVal =
+      targetType === 'appreciation' && isPureNumericText(rawDisplay) ? '' : rawDisplay;
 
     const isEditing =
       editingCell?.row === rowIdx &&
@@ -263,9 +264,13 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
         {isLocked ? (
           <div
             className="flex items-center justify-between gap-2 text-xs text-slate-500"
-            title="هذه الخلية مقفلة في ملف Excel ولن يتم تعديلها"
+            title="هذه الخلية مقفلة أو تحتوي على صيغة في ملف Excel الأصلي ولن يتم تعديلها"
           >
-            <span>{String(rawCell || '—')}</span>
+            <span>
+              {targetType === 'appreciation' && isPureNumericText(rawCell)
+                ? 'خلية مقفلة في Excel'
+                : String(rawCell || '—')}
+            </span>
             <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           </div>
         ) : isEditing ? (
@@ -445,46 +450,45 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
                 const isGuidance = colIdx === mapping.guidanceColIndex;
 
                 return (
-                  <React.Fragment key={colIdx}>
-                    {showVirtualAvg && colIdx === insertAvgBeforeCol && (
-                      <th className="min-w-[115px] border-b border-l border-amber-200 bg-amber-50 px-3 py-2 text-center text-amber-900">
-                        <div className="text-[11px] font-bold">المعدل المحسوب</div>
-                        <div className="text-[10px] font-medium text-amber-700">
-                          (للمعاينة فقط)
-                        </div>
-                      </th>
-                    )}
-                    <th
-                      className={`min-w-[96px] border-b border-l border-slate-200 px-2.5 py-2 text-center font-mono-num ${
-                        isFormulaInput
-                          ? 'bg-sky-50 text-sky-900'
-                          : isAppreciation || isGuidance
-                          ? 'bg-emerald-50 text-emerald-900'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      <div className="flex items-center justify-center gap-1">
-                        <span>{columnIndexToLetter(colIdx)}</span>
-                        {isFormulaInput && (
-                          <span className="font-sans text-[10px] font-bold text-sky-700">
-                            (نقطة)
-                          </span>
-                        )}
-                        {isAppreciation && (
-                          <span className="font-sans text-[10px] font-bold text-emerald-700">
-                            (التقدير)
-                          </span>
-                        )}
-                        {isGuidance && (
-                          <span className="font-sans text-[10px] font-bold text-emerald-700">
-                            (الإرشاد)
-                          </span>
-                        )}
-                      </div>
-                    </th>
-                  </React.Fragment>
+                  <th
+                    key={colIdx}
+                    className={`min-w-[96px] border-b border-l border-slate-200 px-2.5 py-2 text-center font-mono-num ${
+                      isFormulaInput
+                        ? 'bg-sky-50 text-sky-900'
+                        : isAppreciation || isGuidance
+                        ? 'bg-emerald-50 text-emerald-900'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    <div className="flex items-center justify-center gap-1">
+                      <span>{columnIndexToLetter(colIdx)}</span>
+                      {isFormulaInput && (
+                        <span className="font-sans text-[10px] font-bold text-sky-700">
+                          (نقطة)
+                        </span>
+                      )}
+                      {isAppreciation && (
+                        <span className="font-sans text-[10px] font-bold text-emerald-700">
+                          (التقدير النصي)
+                        </span>
+                      )}
+                      {isGuidance && (
+                        <span className="font-sans text-[10px] font-bold text-emerald-700">
+                          (الإرشاد)
+                        </span>
+                      )}
+                    </div>
+                  </th>
                 );
               })}
+              {showVirtualAvg && (
+                <th className="min-w-[125px] border-b border-l border-amber-200 bg-amber-50 px-3 py-2 text-center text-amber-900">
+                  <div className="text-[11px] font-bold">المعدل المحسوب</div>
+                  <div className="text-[10px] font-medium text-amber-700">
+                    (للمعاينة — لا يُصدَّر)
+                  </div>
+                </th>
+              )}
             </tr>
           </thead>
 
@@ -526,56 +530,23 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
                       const isAppreciation = colIdx === mapping.appreciationColIndex;
                       const isGuidance = colIdx === mapping.guidanceColIndex;
 
-                      const avgCell =
-                        showVirtualAvg && colIdx === insertAvgBeforeCol ? (
-                          <td
-                            key={`avg-${rowIdx}`}
-                            className={`border-l border-amber-100 px-3 py-2 text-center font-mono-num text-xs ${
-                              isHeader
-                                ? 'bg-amber-50/70 font-bold text-amber-900'
-                                : isData
-                                ? 'bg-amber-50/30 font-bold text-slate-900'
-                                : 'bg-slate-50/40 text-slate-400'
-                            }`}
-                          >
-                            {isHeader
-                              ? 'المعدل'
-                              : isData
-                              ? evalInfo?.calculatedAverage !== null &&
-                                evalInfo?.calculatedAverage !== undefined
-                                ? evalInfo.calculatedAverage.toFixed(2)
-                                : '—'
-                              : ''}
-                          </td>
-                        ) : null;
-
                       if (isData && isAppreciation) {
-                        return (
-                          <React.Fragment key={colIdx}>
-                            {avgCell}
-                            {renderTargetCell(
-                              rowIdx,
-                              colIdx,
-                              'appreciation',
-                              evalInfo,
-                              row[colIdx]
-                            )}
-                          </React.Fragment>
+                        return renderTargetCell(
+                          rowIdx,
+                          colIdx,
+                          'appreciation',
+                          evalInfo,
+                          row[colIdx]
                         );
                       }
 
                       if (isData && isGuidance) {
-                        return (
-                          <React.Fragment key={colIdx}>
-                            {avgCell}
-                            {renderTargetCell(
-                              rowIdx,
-                              colIdx,
-                              'guidance',
-                              evalInfo,
-                              row[colIdx]
-                            )}
-                          </React.Fragment>
+                        return renderTargetCell(
+                          rowIdx,
+                          colIdx,
+                          'guidance',
+                          evalInfo,
+                          row[colIdx]
                         );
                       }
 
@@ -593,64 +564,83 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
                         !editingCell.targetType;
 
                       return (
-                        <React.Fragment key={colIdx}>
-                          {avgCell}
-                          <td
-                            className={`border-l border-slate-100 px-3 py-2 ${
-                              isFormulaInput && isData
-                                ? 'bg-sky-50/30 font-mono-num font-semibold text-slate-900'
-                                : isNumeric
-                                ? 'font-mono-num text-slate-800'
-                                : 'text-slate-700'
-                            }`}
-                          >
-                            {isEditingThis ? (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="text"
-                                  dir="ltr"
-                                  autoFocus
-                                  value={editValue}
-                                  onChange={(e) => setEditValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitEdit();
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="font-mono-num h-7 w-16 rounded border border-emerald-500 bg-white px-1.5 text-center text-xs text-slate-900 focus:outline-none"
-                                />
+                        <td
+                          key={colIdx}
+                          className={`border-l border-slate-100 px-3 py-2 ${
+                            isFormulaInput && isData
+                              ? 'bg-sky-50/30 font-mono-num font-semibold text-slate-900'
+                              : isNumeric
+                              ? 'font-mono-num text-slate-800'
+                              : 'text-slate-700'
+                          }`}
+                        >
+                          {isEditingThis ? (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                dir="ltr"
+                                autoFocus
+                                value={editValue}
+                                onChange={(e) => setEditValue(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitEdit();
+                                  if (e.key === 'Escape') setEditingCell(null);
+                                }}
+                                className="font-mono-num h-7 w-16 rounded border border-emerald-500 bg-white px-1.5 text-center text-xs text-slate-900 focus:outline-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={commitEdit}
+                                aria-label="حفظ النقطة"
+                                className="flex h-7 w-7 items-center justify-center rounded bg-emerald-700 text-white hover:bg-emerald-800"
+                              >
+                                <Check className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="group flex items-center justify-between gap-1.5">
+                              <span>
+                                {cellVal !== undefined && cellVal !== null && cellVal !== ''
+                                  ? String(cellVal)
+                                  : ''}
+                              </span>
+                              {canEditThisCell && (
                                 <button
                                   type="button"
-                                  onClick={commitEdit}
-                                  aria-label="حفظ النقطة"
-                                  className="flex h-7 w-7 items-center justify-center rounded bg-emerald-700 text-white hover:bg-emerald-800"
+                                  onClick={() => startEditing(rowIdx, colIdx, cellVal)}
+                                  title="تعديل النقطة المسموح بها"
+                                  aria-label="تعديل الخلية"
+                                  className="rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200 hover:text-slate-800 group-hover:opacity-100"
                                 >
-                                  <Check className="h-3 w-3" />
+                                  <Edit3 className="h-3 w-3" />
                                 </button>
-                              </div>
-                            ) : (
-                              <div className="group flex items-center justify-between gap-1.5">
-                                <span>
-                                  {cellVal !== undefined && cellVal !== null && cellVal !== ''
-                                    ? String(cellVal)
-                                    : ''}
-                                </span>
-                                {canEditThisCell && (
-                                  <button
-                                    type="button"
-                                    onClick={() => startEditing(rowIdx, colIdx, cellVal)}
-                                    title="تعديل النقطة المسموح بها"
-                                    aria-label="تعديل الخلية"
-                                    className="rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200 hover:text-slate-800 group-hover:opacity-100"
-                                  >
-                                    <Edit3 className="h-3 w-3" />
-                                  </button>
-                                )}
-                              </div>
-                            )}
-                          </td>
-                        </React.Fragment>
+                              )}
+                            </div>
+                          )}
+                        </td>
                       );
                     })}
+
+                    {showVirtualAvg && (
+                      <td
+                        className={`border-l border-amber-100 px-3 py-2 text-center font-mono-num text-xs ${
+                          isHeader
+                            ? 'bg-amber-50/70 font-bold text-amber-900'
+                            : isData
+                            ? 'bg-amber-50/30 font-bold text-slate-900'
+                            : 'bg-slate-50/40 text-slate-400'
+                        }`}
+                      >
+                        {isHeader
+                          ? 'المعدل (معاينة)'
+                          : isData
+                          ? evalInfo?.calculatedAverage !== null &&
+                            evalInfo?.calculatedAverage !== undefined
+                            ? evalInfo.calculatedAverage.toFixed(2)
+                            : '—'
+                          : ''}
+                      </td>
+                    )}
                   </tr>
                 );
               })

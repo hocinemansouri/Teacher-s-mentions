@@ -43,6 +43,7 @@ import {
   computeRowFormulaAverage,
   evaluateRules,
   isCellEmpty,
+  isPureNumericText,
   loadCustomPresets,
   loadSavedActiveRules,
   parseNumericCell,
@@ -217,7 +218,8 @@ export default function App() {
     return getColumnOptions(
       activeSheet.rows,
       activeMapping.headerRowIndex,
-      activeSheet.protection
+      activeSheet.protection,
+      activeSheet.merges
     );
   }, [activeSheet, activeMapping.headerRowIndex]);
 
@@ -231,6 +233,7 @@ export default function App() {
 
       for (let r = start; r <= end; r++) {
         const row = sheet.rows[r] || [];
+        const isEntireRowBlank = row.every((cell) => isCellEmpty(cell));
 
         const calculatedAverage =
           mapping.sourceMode === 'formula'
@@ -244,13 +247,20 @@ export default function App() {
             ? calculatedAverage
             : row[mapping.sourceColIndex];
 
-        const evaluated = evaluateRules(
-          evalInput,
-          rules,
-          fallbackAppreciation,
-          fallbackGuidance,
-          fallbackTone
-        );
+        const evaluated = isEntireRowBlank
+          ? {
+              appreciation: null,
+              guidance: null,
+              tone: 'slate' as SemanticTone,
+              ruleId: null,
+            }
+          : evaluateRules(
+              evalInput,
+              rules,
+              fallbackAppreciation,
+              fallbackGuidance,
+              fallbackTone
+            );
 
         const appCol = mapping.appreciationColIndex;
         const guidCol = mapping.guidanceColIndex;
@@ -274,11 +284,25 @@ export default function App() {
 
         let finalAppreciation: CellValue = existingApp;
         if (!isAppreciationLocked) {
+          const safeComputedApp =
+            evaluated.appreciation !== null && !isPureNumericText(evaluated.appreciation)
+              ? evaluated.appreciation
+              : null;
+          const existingAppIsNumeric = isPureNumericText(existingApp);
+
           if (hasManualApp) {
             finalAppreciation = appOv[r];
-          } else if (mapping.overwriteExisting || isCellEmpty(existingApp)) {
+          } else if (
+            mapping.overwriteExisting ||
+            isCellEmpty(existingApp) ||
+            existingAppIsNumeric
+          ) {
             finalAppreciation =
-              evaluated.appreciation !== null ? evaluated.appreciation : existingApp;
+              safeComputedApp !== null
+                ? safeComputedApp
+                : existingAppIsNumeric
+                ? ''
+                : existingApp;
           }
         }
 
@@ -340,13 +364,19 @@ export default function App() {
       const patches: CellPatch[] = [];
       const seenCoords = new Set<string>();
 
-      // Include any explicitly edited unlocked mark cells
+      // Include any explicitly edited unlocked mark cells (never target appreciation/guidance columns here)
       const sheetCellEdits = editedCells[sheet.name] || {};
       for (const [key, val] of Object.entries(sheetCellEdits)) {
         const [rStr, cStr] = key.split(':');
         const r = Number(rStr);
         const c = Number(cStr);
-        if (Number.isFinite(r) && Number.isFinite(c) && isCellUnlocked(sheet, r, c)) {
+        if (
+          Number.isFinite(r) &&
+          Number.isFinite(c) &&
+          c !== mapping.appreciationColIndex &&
+          c !== mapping.guidanceColIndex &&
+          isCellUnlocked(sheet, r, c)
+        ) {
           patches.push({ row: r, col: c, value: val });
           seenCoords.add(`${r}:${c}`);
         }
@@ -360,12 +390,19 @@ export default function App() {
         evals.forEach((ev, rowIdx) => {
           if (!clonedRows[rowIdx]) return;
 
-          // Patch Appreciation column (I) — NEVER average
+          // Patch Appreciation column (I) — strictly textual notes, NEVER numerical average
           if (!ev.isAppreciationLocked) {
             const origApp = sheet.rows[rowIdx]?.[appCol] ?? '';
-            const nextApp = ev.finalAppreciation ?? '';
+            const rawNextApp = ev.finalAppreciation ?? '';
+            const nextApp =
+              typeof rawNextApp === 'number' || isPureNumericText(rawNextApp)
+                ? ev.computedAppreciation && !isPureNumericText(ev.computedAppreciation)
+                  ? ev.computedAppreciation
+                  : ''
+                : String(rawNextApp);
+
             clonedRows[rowIdx][appCol] = nextApp;
-            if (String(origApp) !== String(nextApp) || ev.isManualAppreciation) {
+            if (String(origApp) !== nextApp || ev.isManualAppreciation) {
               const coord = `${rowIdx}:${appCol}`;
               if (!seenCoords.has(coord)) {
                 patches.push({ row: rowIdx, col: appCol, value: nextApp });
@@ -754,6 +791,7 @@ export default function App() {
                     sheetCount={sheets.length}
                     isProtected={activeSheet.protection.isProtected}
                     applyToAllSheets={applyToAllSheets}
+                    sampleEvaluation={activeEvalList[0] || null}
                     onChangeMapping={updateActiveMapping}
                     onToggleAllSheets={setApplyToAllSheets}
                   />

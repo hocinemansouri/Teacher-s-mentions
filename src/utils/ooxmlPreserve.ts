@@ -21,7 +21,8 @@ export function letterToColIndex(letters: string): number {
 }
 
 function parseCellRef(ref: string): { col: number; row: number } | null {
-  const match = /^([A-Z]+)(\d+)$/i.exec(ref.trim());
+  const cleaned = ref.trim().replace(/\$/g, '');
+  const match = /^([A-Z]+)(\d+)$/i.exec(cleaned);
   if (!match) return null;
   return {
     col: letterToColIndex(match[1]),
@@ -29,10 +30,85 @@ function parseCellRef(ref: string): { col: number; row: number } | null {
   };
 }
 
+function parseSqrefIntoCells(
+  sqref: string,
+  unlockedCells: Set<string>,
+  unlockedColumns: Set<number>,
+  maxRowHint = 500
+): void {
+  const parts = sqref.trim().split(/\s+/);
+  for (const part of parts) {
+    if (!part) continue;
+    const cleanedPart = part.replace(/\$/g, '');
+    const [startStr, endStr] = cleanedPart.split(':');
+
+    // Whole-column range e.g. I:I or E:J
+    if (/^[A-Z]+$/i.test(startStr) && (!endStr || /^[A-Z]+$/i.test(endStr))) {
+      const c1 = letterToColIndex(startStr);
+      const c2 = endStr ? letterToColIndex(endStr) : c1;
+      const minC = Math.min(c1, c2);
+      const maxC = Math.min(Math.max(c1, c2), minC + 100);
+      for (let c = minC; c <= maxC; c++) {
+        unlockedColumns.add(c);
+        const letter = colIndexToLetter(c);
+        for (let r = 0; r < maxRowHint; r++) {
+          unlockedCells.add(`${letter}${r + 1}`.toUpperCase());
+        }
+      }
+      continue;
+    }
+
+    // Whole-row range e.g. 6:40
+    if (/^\d+$/.test(startStr) && (!endStr || /^\d+$/.test(endStr))) {
+      const r1 = Math.max(0, Number(startStr) - 1);
+      const r2 = endStr ? Math.max(0, Number(endStr) - 1) : r1;
+      const minR = Math.min(r1, r2);
+      const maxR = Math.min(Math.max(r1, r2), minR + 2000);
+      for (let c = 0; c < 30; c++) {
+        const letter = colIndexToLetter(c);
+        for (let r = minR; r <= maxR; r++) {
+          unlockedCells.add(`${letter}${r + 1}`.toUpperCase());
+        }
+      }
+      continue;
+    }
+
+    const s = parseCellRef(startStr);
+    const e = endStr ? parseCellRef(endStr) : s;
+    if (!s || !e) continue;
+
+    const minR = Math.min(s.row, e.row);
+    const maxR = Math.min(Math.max(s.row, e.row), minR + 2000);
+    const minC = Math.min(s.col, e.col);
+    const maxC = Math.min(Math.max(s.col, e.col), minC + 100);
+
+    for (let c = minC; c <= maxC; c++) {
+      unlockedColumns.add(c);
+      const letter = colIndexToLetter(c);
+      for (let r = minR; r <= maxR; r++) {
+        unlockedCells.add(`${letter}${r + 1}`.toUpperCase());
+      }
+    }
+  }
+}
+
+function byLocalName(root: Document | Element, localName: string): Element[] {
+  return Array.from(root.getElementsByTagNameNS('*', localName));
+}
+
 function resolveRelTarget(target: string): string {
-  const cleaned = target.replace(/^\/+/, '');
-  if (cleaned.startsWith('xl/')) return cleaned;
-  return `xl/${cleaned}`;
+  const rawParts = target.replace(/\\/g, '/').replace(/^\/+/, '').split('/');
+  const combined = rawParts[0] === 'xl' ? rawParts : ['xl', ...rawParts];
+  const resolved: string[] = [];
+  for (const part of combined) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      resolved.pop();
+    } else {
+      resolved.push(part);
+    }
+  }
+  return resolved.join('/');
 }
 
 async function getSheetXmlPaths(zip: JSZip): Promise<Record<string, string>> {
@@ -46,8 +122,7 @@ async function getSheetXmlPaths(zip: JSZip): Promise<Record<string, string>> {
   const relsDoc = parser.parseFromString(relsXmlStr, 'application/xml');
 
   const relMap: Record<string, string> = {};
-  const relEls = Array.from(relsDoc.getElementsByTagName('Relationship'));
-  for (const rel of relEls) {
+  for (const rel of byLocalName(relsDoc, 'Relationship')) {
     const id = rel.getAttribute('Id');
     const target = rel.getAttribute('Target');
     if (id && target) {
@@ -55,8 +130,7 @@ async function getSheetXmlPaths(zip: JSZip): Promise<Record<string, string>> {
     }
   }
 
-  const sheetEls = Array.from(wbDoc.getElementsByTagName('sheet'));
-  for (const sEl of sheetEls) {
+  for (const sEl of byLocalName(wbDoc, 'sheet')) {
     const name = sEl.getAttribute('name');
     const rId =
       sEl.getAttribute('r:id') ||
@@ -86,23 +160,24 @@ export async function inspectXlsxProtection(
     const stylesStr = await zip.file('xl/styles.xml')?.async('string');
     if (stylesStr) {
       const stylesDoc = parser.parseFromString(stylesStr, 'application/xml');
-      const cellStyleXfsEl = stylesDoc.getElementsByTagName('cellStyleXfs')[0];
+      const cellStyleXfsEl = byLocalName(stylesDoc, 'cellStyleXfs')[0];
       const baseUnlocked = new Set<number>();
       if (cellStyleXfsEl) {
-        const baseXfs = Array.from(cellStyleXfsEl.getElementsByTagName('xf'));
+        const baseXfs = byLocalName(cellStyleXfsEl, 'xf');
         baseXfs.forEach((xf, idx) => {
-          const prot = xf.getElementsByTagName('protection')[0];
-          if (prot && prot.getAttribute('locked') === '0') {
+          const prot = byLocalName(xf, 'protection')[0];
+          const lockedAttr = prot?.getAttribute('locked');
+          if (lockedAttr === '0' || lockedAttr === 'false') {
             baseUnlocked.add(idx);
           }
         });
       }
 
-      const cellXfsEl = stylesDoc.getElementsByTagName('cellXfs')[0];
+      const cellXfsEl = byLocalName(stylesDoc, 'cellXfs')[0];
       if (cellXfsEl) {
-        const xfs = Array.from(cellXfsEl.getElementsByTagName('xf'));
+        const xfs = byLocalName(cellXfsEl, 'xf');
         xfs.forEach((xf, idx) => {
-          const prot = xf.getElementsByTagName('protection')[0];
+          const prot = byLocalName(xf, 'protection')[0];
           if (prot) {
             const lockedAttr = prot.getAttribute('locked');
             if (lockedAttr === '0' || lockedAttr === 'false') {
@@ -127,34 +202,118 @@ export async function inspectXlsxProtection(
       const sheetStr = await zip.file(xmlPath)?.async('string');
       if (sheetStr) {
         const sheetDoc = parser.parseFromString(sheetStr, 'application/xml');
-        const protEl = sheetDoc.getElementsByTagName('sheetProtection')[0];
+        const protEl = byLocalName(sheetDoc, 'sheetProtection')[0];
         if (protEl) {
           const sheetAttr = protEl.getAttribute('sheet');
-          if (sheetAttr !== '0' && sheetAttr !== 'false') {
+          if (sheetAttr === '1' || sheetAttr === 'true') {
             isProtected = true;
           }
         }
 
-        const cells = Array.from(sheetDoc.getElementsByTagName('c'));
-        for (const cEl of cells) {
-          const ref = cEl.getAttribute('r');
-          if (!ref) continue;
+        const unlockedColsFromColDef = new Set<number>();
+        const lockedColsFromColDef = new Set<number>();
+        for (const colEl of byLocalName(sheetDoc, 'col')) {
+          const minCol = Number(colEl.getAttribute('min'));
+          const maxCol = Number(colEl.getAttribute('max'));
+          const styleAttr = colEl.getAttribute('style');
+          if (Number.isFinite(minCol) && Number.isFinite(maxCol) && styleAttr !== null) {
+            const sIdx = Number(styleAttr);
+            for (let c1 = minCol; c1 <= maxCol; c1++) {
+              const c0 = c1 - 1;
+              if (unlockedXfIndices.has(sIdx)) {
+                unlockedColsFromColDef.add(c0);
+                if (isProtected) unlockedColumns.add(c0);
+              } else {
+                lockedColsFromColDef.add(c0);
+              }
+            }
+          }
+        }
 
-          if (cEl.getElementsByTagName('f').length > 0) {
-            formulaCells.add(ref.toUpperCase());
+        const rowElements = byLocalName(sheetDoc, 'row');
+        const maxRowFromXml = rowElements.reduce((max, rEl) => {
+          const rNum = Number(rEl.getAttribute('r'));
+          return Number.isFinite(rNum) ? Math.max(max, rNum) : max;
+        }, 0);
+
+        const defaultStyleUnlocked = unlockedXfIndices.has(0);
+
+        if (isProtected && unlockedColsFromColDef.size > 0) {
+          for (let r1 = 1; r1 <= Math.max(maxRowFromXml, 200); r1++) {
+            for (const c0 of unlockedColsFromColDef) {
+              unlockedCells.add(`${colIndexToLetter(c0)}${r1}`.toUpperCase());
+            }
+          }
+        }
+
+        for (const rEl of rowElements) {
+          const rNum = Number(rEl.getAttribute('r'));
+          const rowStyleAttr = rEl.getAttribute('s');
+          const rowCustomFormat = rEl.getAttribute('customFormat') === '1';
+          const rowUnlocked =
+            rowCustomFormat &&
+            rowStyleAttr !== null &&
+            unlockedXfIndices.has(Number(rowStyleAttr));
+
+          for (const cEl of byLocalName(rEl, 'c')) {
+            const ref = cEl.getAttribute('r');
+            if (!ref) continue;
+            const upperRef = ref.toUpperCase();
+
+            if (byLocalName(cEl, 'f').length > 0) {
+              formulaCells.add(upperRef);
+            }
+
+            if (isProtected) {
+              const parsed = parseCellRef(upperRef);
+              const sAttr = cEl.getAttribute('s');
+              if (sAttr !== null) {
+                const sIdx = Number(sAttr);
+                if (unlockedXfIndices.has(sIdx)) {
+                  unlockedCells.add(upperRef);
+                  if (parsed) unlockedColumns.add(parsed.col);
+                } else {
+                  unlockedCells.delete(upperRef);
+                }
+              } else if (rowUnlocked) {
+                unlockedCells.add(upperRef);
+                if (parsed) unlockedColumns.add(parsed.col);
+              } else if (parsed && unlockedColsFromColDef.has(parsed.col)) {
+                unlockedCells.add(upperRef);
+              } else if (
+                defaultStyleUnlocked &&
+                parsed &&
+                !lockedColsFromColDef.has(parsed.col)
+              ) {
+                unlockedCells.add(upperRef);
+                unlockedColumns.add(parsed.col);
+              }
+            }
           }
 
-          if (isProtected) {
-            const sAttr = cEl.getAttribute('s');
-            if (sAttr !== null) {
-              const sIdx = Number(sAttr);
-              if (unlockedXfIndices.has(sIdx)) {
-                unlockedCells.add(ref.toUpperCase());
-                const parsed = parseCellRef(ref);
-                if (parsed) {
-                  unlockedColumns.add(parsed.col);
+          if (isProtected && rowUnlocked && Number.isFinite(rNum)) {
+            for (let c0 = 0; c0 < 26; c0++) {
+              if (!lockedColsFromColDef.has(c0)) {
+                const ref = `${colIndexToLetter(c0)}${rNum}`.toUpperCase();
+                if (!formulaCells.has(ref)) {
+                  unlockedCells.add(ref);
                 }
               }
+            }
+          }
+        }
+
+        // Also include protectedRanges (Excel "Allow Users to Edit Ranges")
+        if (isProtected) {
+          for (const prEl of byLocalName(sheetDoc, 'protectedRange')) {
+            const sqref = prEl.getAttribute('sqref');
+            if (sqref) {
+              parseSqrefIntoCells(
+                sqref,
+                unlockedCells,
+                unlockedColumns,
+                Math.max(maxRowFromXml, 500)
+              );
             }
           }
         }
@@ -201,13 +360,11 @@ export async function patchXlsxPreservingOriginal(
       doc.documentElement.namespaceURI ||
       'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 
-    const sheetDataEl = doc.getElementsByTagName('sheetData')[0];
+    const sheetDataEl = byLocalName(doc, 'sheetData')[0];
     if (!sheetDataEl) continue;
 
-    // Index existing <row> elements by 1-based row number
     const rowMap = new Map<number, Element>();
-    const existingRows = Array.from(sheetDataEl.getElementsByTagName('row'));
-    for (const rEl of existingRows) {
+    for (const rEl of byLocalName(sheetDataEl, 'row')) {
       const rNum = Number(rEl.getAttribute('r'));
       if (Number.isFinite(rNum)) {
         rowMap.set(rNum, rEl);
@@ -221,8 +378,7 @@ export async function patchXlsxPreservingOriginal(
       const newRow = doc.createElementNS(ns, 'row');
       newRow.setAttribute('r', String(row1));
 
-      // Insert in ascending r order
-      const rowsNow = Array.from(sheetDataEl.getElementsByTagName('row'));
+      const rowsNow = byLocalName(sheetDataEl, 'row');
       const insertBeforeEl = rowsNow.find((el) => Number(el.getAttribute('r')) > row1);
       if (insertBeforeEl) {
         sheetDataEl.insertBefore(newRow, insertBeforeEl);
@@ -239,18 +395,16 @@ export async function patchXlsxPreservingOriginal(
       const cellRef = `${colLetter}${row1}`;
       const rowEl = getOrCreateRow(row1);
 
-      const rowCells = Array.from(rowEl.getElementsByTagName('c'));
+      const rowCells = byLocalName(rowEl, 'c');
       let cellEl = rowCells.find((c) => c.getAttribute('r')?.toUpperCase() === cellRef);
 
-      // Never overwrite formula cells
-      if (cellEl && cellEl.getElementsByTagName('f').length > 0) {
+      if (cellEl && byLocalName(cellEl, 'f').length > 0) {
         continue;
       }
 
       if (!cellEl) {
         cellEl = doc.createElementNS(ns, 'c');
         cellEl.setAttribute('r', cellRef);
-        // Insert in ascending column order
         const insertBeforeCell = rowCells.find((c) => {
           const parsed = parseCellRef(c.getAttribute('r') || '');
           return parsed ? parsed.col > patch.col : false;
@@ -262,10 +416,8 @@ export async function patchXlsxPreservingOriginal(
         }
       }
 
-      // Clear previous value nodes (<v>, <is>) while keeping `s` (style/lock) intact
       for (const tag of ['v', 'is']) {
-        const oldNodes = Array.from(cellEl.getElementsByTagName(tag));
-        for (const node of oldNodes) {
+        for (const node of byLocalName(cellEl, tag)) {
           cellEl.removeChild(node);
         }
       }
