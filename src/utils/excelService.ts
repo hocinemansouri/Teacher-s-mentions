@@ -89,28 +89,52 @@ export function createSampleWorkbook(): ParsedWorkbookResult {
   wb.Workbook = { Views: [{ RTL: true }] };
 
   const sheet1Data: CellValue[][] = [
-    ['الرقم', 'الاسم واللقب', 'التقويم', 'الفرض', 'المعدل', 'الملاحظة'],
-    [1, 'أمين بن علي', 17.5, 16.5, 17.0, ''],
-    [2, 'سارة منصوري', 14.0, 15.0, 14.5, ''],
-    [3, 'يوسف بوزيد', 11.5, 10.5, 11.0, ''],
-    [4, 'مريم قاسمي', 9.0, 8.5, 8.75, ''],
-    [5, 'عمر درويش', 6.5, 7.0, 6.75, ''],
-    [6, 'نور الهدى خالدي', 18.5, 18.0, 18.25, ''],
-    [7, 'إسلام رحماني', 12.5, 13.0, 12.75, ''],
-    [8, 'آية سليماني', 9.5, 9.5, 9.5, ''],
-    [9, 'كريم بلحاج', 7.5, 6.0, 6.75, ''],
-    [10, 'فاطمة الزهراء', 15.0, 15.5, 15.25, ''],
-    [11, 'ياسين مرابط', 10.5, 11.5, 11.0, ''],
-    [12, 'هبة الله عيساوي', '', '', '', ''],
+    ['الجمهورية الجزائرية الديمقراطية الشعبية — وزارة التربية الوطنية'],
+    ['كشف نقاط الفصل الأول — المادة: الرياضيات — الأستاذ: نموذج تجريبي'],
+    [
+      'الرقم',
+      'الاسم واللقب',
+      'تاريخ الميلاد',
+      'القسم',
+      'التقويم (E)',
+      'النشاط',
+      'الفرض (G)',
+      'الاختبار (H)',
+      'التقديرات (I)',
+      'الإرشادات (J)',
+    ],
+    [1, 'أمين بن علي', '2011-03-14', '1 م 1', 18, 'نشيط', 17, 17.5, '', ''],
+    [2, 'سارة منصوري', '2011-06-22', '1 م 1', 15, 'مشاركة جيدة', 14, 14.5, '', ''],
+    [3, 'يوسف بوزيد', '2011-01-09', '1 م 1', 12, 'متوسط', 11, 11.5, '', ''],
+    [4, 'مريم قاسمي', '2011-09-30', '1 م 1', 10, 'هادئة', 9, 8.5, '', ''],
+    [5, 'عمر درويش', '2011-05-11', '1 م 1', 7, 'يحتاج تركيز', 6.5, 6.0, '', ''],
+    [6, 'نور الهدى خالدي', '2011-11-02', '1 م 1', 19, 'ممتازة', 18.5, 18.0, '', ''],
+    [7, 'إسلام رحماني', '2011-04-18', '1 م 1', 13, 'منضبط', 12.5, 13.0, '', ''],
+    [8, 'آية سليماني', '2011-08-25', '1 م 1', 11, 'مجتهدة', 9.0, 9.5, '', ''],
+    [9, 'كريم بلحاج', '2011-02-19', '1 م 1', 8, 'قليل الانتباه', 7.0, 6.5, '', ''],
+    [10, 'فاطمة الزهراء', '2011-12-05', '1 م 1', 16, 'متفوقة', 15.0, 15.5, '', ''],
+    [11, 'هبة الله عيساوي', '2011-07-12', '1 م 1', '', '', '', '', '', ''],
   ];
 
   const sheet2Data: CellValue[][] = [
-    ['الرقم', 'الاسم واللقب', 'التقويم', 'الفرض', 'المعدل', 'الملاحظة'],
-    [1, 'زكرياء طاهري', 16.0, 15.5, 15.75, ''],
-    [2, 'إيمان جابري', 12.0, 11.5, 11.75, ''],
-    [3, 'رياض مقداد', 8.0, 7.5, 7.75, ''],
-    [4, 'شيماء بن يوسف', 13.5, 14.5, 14.0, ''],
-    [5, 'بلال شرقي', 9.0, 9.5, 9.25, ''],
+    ['الجمهورية الجزائرية الديمقراطية الشعبية — وزارة التربية الوطنية'],
+    ['كشف نقاط الفصل الأول — المادة: الرياضيات — القسم 1 م 2'],
+    [
+      'الرقم',
+      'الاسم واللقب',
+      'تاريخ الميلاد',
+      'القسم',
+      'التقويم (E)',
+      'النشاط',
+      'الفرض (G)',
+      'الاختبار (H)',
+      'التقديرات (I)',
+      'الإرشادات (J)',
+    ],
+    [1, 'زكرياء طاهري', '2011-04-01', '1 م 2', 16.5, 'ممتاز', 16, 15.5, '', ''],
+    [2, 'إيمان جابري', '2011-09-14', '1 م 2', 12.5, 'حسنة', 11.5, 12.0, '', ''],
+    [3, 'رياض مقداد', '2011-10-08', '1 م 2', 8.5, 'بطيء', 7.5, 7.0, '', ''],
+    [4, 'شيماء بن يوسف', '2011-01-27', '1 م 2', 14.0, 'مجتهدة', 13.5, 14.5, '', ''],
   ];
 
   const ws1 = XLSX.utils.aoa_to_sheet(sheet1Data);
@@ -124,7 +148,7 @@ export function createSampleWorkbook(): ParsedWorkbookResult {
   const outArray = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
 
   return {
-    fileName: 'نموذج_نقاط_التلاميذ.xlsx',
+    fileName: 'نموذج_كشف_النقاط.xlsx',
     isXlsx: true,
     rawBuffer: outArray,
     workbook: wb,
@@ -139,23 +163,39 @@ export function downloadBlankTemplate(): void {
   const wb = XLSX.utils.book_new();
   wb.Workbook = { Views: [{ RTL: true }] };
   const rows: CellValue[][] = [
-    ['الرقم', 'الاسم واللقب', 'التقويم المستمر', 'الفرض', 'المعدل', 'ملاحظة الأستاذ'],
-    [1, 'مثال: تلميذ أول', 14, 15, 14.5, ''],
-    [2, 'مثال: تلميذ ثاني', 9, 8.5, 8.75, ''],
-    [3, 'مثال: تلميذ ثالث', 7, 6.5, 6.75, ''],
+    ['كشف نقاط الفصل — نموذج فارغ'],
+    [
+      'الرقم',
+      'الاسم واللقب',
+      'تاريخ الميلاد',
+      'القسم',
+      'التقويم (E)',
+      'النشاط',
+      'الفرض (G)',
+      'الاختبار (H)',
+      'التقديرات (I)',
+      'الإرشادات (J)',
+    ],
+    [1, 'مثال: تلميذ أول', '2011-05-10', '1 م 1', 15, '', 14, 14.5, '', ''],
+    [2, 'مثال: تلميذ ثاني', '2011-08-21', '1 م 1', 9.5, '', 8.5, 9, '', ''],
+    [3, 'مثال: تلميذ ثالث', '2011-02-17', '1 م 1', 7, '', 6.5, 6, '', ''],
   ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws['!views'] = [{ rightToLeft: true }];
   ws['!cols'] = [
-    { wch: 8 },
-    { wch: 24 },
+    { wch: 7 },
+    { wch: 22 },
+    { wch: 14 },
+    { wch: 10 },
+    { wch: 12 },
+    { wch: 12 },
+    { wch: 12 },
+    { wch: 12 },
     { wch: 16 },
-    { wch: 12 },
-    { wch: 12 },
-    { wch: 28 },
+    { wch: 30 },
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'قائمة التلاميذ');
-  XLSX.writeFile(wb, 'نموذج_كشف_النقاط.xlsx');
+  XLSX.writeFile(wb, 'نموذج_كشف_النقاط_E_G_H.xlsx');
 }
 
 export function getColumnOptions(
@@ -184,15 +224,28 @@ export function getColumnOptions(
 }
 
 export function detectSheetMapping(sheet: SheetData): SheetMapping {
-  const { rows, protection } = sheet;
+  const { rows } = sheet;
+  const maxCols = rows.reduce((max, r) => Math.max(max, r.length), 0);
+
   if (rows.length === 0) {
     return {
       headerRowIndex: 0,
       startRowIndex: 1,
       endRowIndex: 0,
-      sourceColIndex: 0,
-      targetColIndex: 1,
-      newTargetHeader: 'ملاحظة الأستاذ',
+      sourceMode: 'formula',
+      sourceColIndex: 4,
+      formula: {
+        col1Index: 4,
+        weight1: 1,
+        col2Index: 6,
+        weight2: 1,
+        col3Index: 7,
+        weight3: 2,
+        divisor: 4,
+        treatEmptyAsZero: false,
+      },
+      appreciationColIndex: 8,
+      guidanceColIndex: 9,
       overwriteExisting: true,
     };
   }
@@ -208,6 +261,8 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
     'الاختبار',
     'الملاحظ',
     'التقدير',
+    'الإرشاد',
+    'الارشاد',
     'النقطة',
     'nom',
     'prenom',
@@ -230,7 +285,6 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
     const rowText = nonEmpty.map((c) => String(c ?? '').toLowerCase()).join(' ');
     const keywordHits = headerKeywords.filter((kw) => rowText.includes(kw)).length;
 
-    // Bonus if the following row looks like a student data row (has numeric marks)
     const nextRow = rows[r + 1] || [];
     const nextNumeric = nextRow.filter((c) => parseNumericCell(c) !== null).length;
 
@@ -250,84 +304,27 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
     endRowIndex--;
   }
 
+  const clampCol = (preferred: number) =>
+    maxCols > 0 ? Math.min(preferred, maxCols - 1) : preferred;
+
+  // Default exact mapping: E (4), G (6), H (7) -> I (8) التقديرات, J (9) الإرشادات
+  const hasStandardCols = maxCols >= 8;
+  const col1Index = clampCol(4);
+  const col2Index = clampCol(6);
+  const col3Index = clampCol(7);
+
+  let appreciationColIndex = maxCols >= 9 ? 8 : clampCol(Math.max(0, maxCols - 2));
+  let guidanceColIndex = maxCols >= 10 ? 9 : clampCol(Math.max(0, maxCols - 1));
+
+  // If header labels explicitly match التقديرات or الإرشادات in another column, detect them
   const headerRow = rows[headerRowIndex] || [];
-  const maxCols = rows.reduce((max, r) => Math.max(max, r.length), 0);
-
-  const sourceKeywords = [
-    'المعدل',
-    'معدل',
-    'المتوسط',
-    'النقطة',
-    'العلامة',
-    'المجموع',
-    'moy',
-    'avg',
-    'average',
-    'grade',
-    'score',
-    'mark',
-  ];
-  let sourceColIndex = -1;
-
-  for (let c = 0; c < headerRow.length; c++) {
-    const text = String(headerRow[c] ?? '').toLowerCase();
-    if (sourceKeywords.some((kw) => text.includes(kw))) {
-      sourceColIndex = c;
-      break;
-    }
-  }
-
-  if (sourceColIndex === -1) {
-    for (let c = maxCols - 1; c >= 0; c--) {
-      let numHits = 0;
-      for (let r = startRowIndex; r <= Math.min(endRowIndex, startRowIndex + 8); r++) {
-        if (parseNumericCell(rows[r]?.[c]) !== null) numHits++;
+  if (maxCols < 9) {
+    for (let c = 0; c < headerRow.length; c++) {
+      const txt = String(headerRow[c] ?? '').toLowerCase();
+      if (txt.includes('تقدير')) appreciationColIndex = c;
+      if (txt.includes('إرشاد') || txt.includes('ارشاد') || txt.includes('ملاحظ')) {
+        guidanceColIndex = c;
       }
-      if (numHits >= 1) {
-        sourceColIndex = c;
-        break;
-      }
-    }
-  }
-  if (sourceColIndex === -1) sourceColIndex = Math.min(4, Math.max(0, maxCols - 1));
-
-  const targetKeywords = [
-    'ملاحظ',
-    'تقدير',
-    'التقييم',
-    'observation',
-    'remark',
-    'comment',
-    'note',
-    'appreciation',
-  ];
-  let targetColIndex = -1;
-  for (let c = 0; c < headerRow.length; c++) {
-    if (c === sourceColIndex) continue;
-    const text = String(headerRow[c] ?? '').toLowerCase();
-    if (targetKeywords.some((kw) => text.includes(kw))) {
-      targetColIndex = c;
-      break;
-    }
-  }
-
-  // On a protected sheet, prefer an unlocked column for target if keyword wasn't matched
-  if (targetColIndex === -1 && protection.isProtected && protection.unlockedColumns.size > 0) {
-    const unlockedList = Array.from(protection.unlockedColumns).sort((a, b) => a - b);
-    const candidate = unlockedList.find((c) => c !== sourceColIndex);
-    if (candidate !== undefined) {
-      targetColIndex = candidate;
-    }
-  }
-
-  if (targetColIndex === -1) {
-    const nextCol = sourceColIndex + 1;
-    if (nextCol < maxCols) {
-      targetColIndex = nextCol;
-    } else if (protection.isProtected) {
-      targetColIndex = Math.max(0, maxCols - 1);
-    } else {
-      targetColIndex = maxCols;
     }
   }
 
@@ -335,9 +332,20 @@ export function detectSheetMapping(sheet: SheetData): SheetMapping {
     headerRowIndex,
     startRowIndex,
     endRowIndex,
-    sourceColIndex,
-    targetColIndex,
-    newTargetHeader: 'ملاحظة الأستاذ',
+    sourceMode: hasStandardCols ? 'formula' : 'single',
+    sourceColIndex: clampCol(4),
+    formula: {
+      col1Index,
+      weight1: 1,
+      col2Index,
+      weight2: 1,
+      col3Index,
+      weight3: 2,
+      divisor: 4,
+      treatEmptyAsZero: false,
+    },
+    appreciationColIndex,
+    guidanceColIndex,
     overwriteExisting: true,
   };
 }
@@ -361,7 +369,7 @@ export async function exportWorkbookFile(
   activeSheetName: string
 ): Promise<void> {
   const cleanBase = originalFileName.replace(/\.(xlsx|xls|csv)$/i, '');
-  const exportName = `${cleanBase}_مع_الملاحظات`;
+  const exportName = `${cleanBase}_مع_التقديرات_والإرشادات`;
 
   if (format === 'csv') {
     const rows = updatedSheetsForCsv[activeSheetName] || [];
@@ -372,14 +380,12 @@ export async function exportWorkbookFile(
     return;
   }
 
-  // Primary lossless path for .xlsx: surgically patch ONLY allowed/target cells in original ZIP
   if (rawBuffer) {
     const patchedBlob = await patchXlsxPreservingOriginal(rawBuffer, patchesBySheet);
     triggerBlobDownload(patchedBlob, `${exportName}.xlsx`);
     return;
   }
 
-  // Fallback for legacy .xls / .csv imported files exported as .xlsx
   const outWb = XLSX.utils.book_new();
   outWb.Workbook = baseWorkbook.Workbook
     ? { ...baseWorkbook.Workbook }
@@ -393,7 +399,7 @@ export async function exportWorkbookFile(
     for (const p of patches) {
       const addr = XLSX.utils.encode_cell({ r: p.row, c: p.col });
       const existing = newWs[addr];
-      if (existing && existing.f) continue; // never overwrite formulas
+      if (existing && existing.f) continue;
 
       if (p.value === '' || p.value === null || p.value === undefined) {
         if (existing) newWs[addr] = { ...existing, v: '', t: 's' };

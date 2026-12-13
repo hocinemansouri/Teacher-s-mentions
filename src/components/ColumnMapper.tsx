@@ -1,11 +1,9 @@
 import React from 'react';
-import { Lock } from 'lucide-react';
-import { ColumnOption, SheetMapping } from '../types';
-import { columnIndexToLetter } from '../utils/excelService';
+import { Calculator, Lock } from 'lucide-react';
+import { AverageFormulaConfig, ColumnOption, SheetMapping, SourceMode } from '../types';
 
 interface ColumnMapperProps {
   totalRows: number;
-  maxCols: number;
   columnOptions: ColumnOption[];
   mapping: SheetMapping;
   sheetCount: number;
@@ -17,7 +15,6 @@ interface ColumnMapperProps {
 
 export const ColumnMapper: React.FC<ColumnMapperProps> = ({
   totalRows,
-  maxCols,
   columnOptions,
   mapping,
   sheetCount,
@@ -26,7 +23,18 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
   onChangeMapping,
   onToggleAllSheets,
 }) => {
-  const newColLetter = columnIndexToLetter(maxCols);
+  const updateFormula = (patch: Partial<AverageFormulaConfig>) => {
+    onChangeMapping({
+      formula: {
+        ...mapping.formula,
+        ...patch,
+      },
+    });
+  };
+
+  const setSourceMode = (mode: SourceMode) => {
+    onChangeMapping({ sourceMode: mode });
+  };
 
   return (
     <section
@@ -36,7 +44,7 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
       <div className="border-b border-slate-100 pb-3.5">
         <div className="flex items-center justify-between gap-2">
           <h2 id="mapping-heading" className="text-base font-bold text-slate-900">
-            تحديد الأعمدة والصفوف
+            حساب المعدل وتحديد الأعمدة
           </h2>
           {isProtected && (
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
@@ -46,19 +54,181 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
           )}
         </div>
         <p className="mt-0.5 text-xs text-slate-500">
-          {isProtected
-            ? 'يحتفظ التطبيق ببنية الملف المحمي وأقفاله، ويعدّل فقط الخلايا المسموح بها (النقاط والملاحظات).'
-            : 'اختر عمود النقطة أو المعدل الذي يُقرأ منه، والعمود الذي تُكتب فيه الملاحظة مع الحفاظ على تنسيق الملف الأصلي.'}
+          يُحسب المعدل داخل التطبيق فقط ولا يُكتب في ملف Excel؛ ويُملأ كل من عمود التقديرات
+          وعمود الإرشادات.
         </p>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        <div>
+      {/* Mode Switch */}
+      <div className="mt-4">
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setSourceMode('formula')}
+            className={`flex items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              mapping.sourceMode === 'formula'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>حساب المعدل (E + G + 2×H) ÷ 4</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSourceMode('single')}
+            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              mapping.sourceMode === 'single'
+                ? 'bg-white text-emerald-800 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            قراءة من عمود واحد جاهز
+          </button>
+        </div>
+      </div>
+
+      {/* Formula or Single Source Configuration */}
+      {mapping.sourceMode === 'formula' ? (
+        <div className="mt-3.5 space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-bold text-slate-800">معادلة حساب المعدل (للمعاينة والتقييم)</span>
+            <span className="font-mono-num text-[11px] font-semibold text-emerald-800">
+              ({columnOptions[mapping.formula.col1Index]?.letter || 'E'}×{mapping.formula.weight1} +{' '}
+              {columnOptions[mapping.formula.col2Index]?.letter || 'G'}×{mapping.formula.weight2} +{' '}
+              {columnOptions[mapping.formula.col3Index]?.letter || 'H'}×{mapping.formula.weight3}) ÷{' '}
+              {mapping.formula.divisor}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                العمود الأول (E)
+              </label>
+              <div className="mt-1 flex gap-1.5">
+                <select
+                  aria-label="العمود الأول في المعادلة"
+                  value={mapping.formula.col1Index}
+                  onChange={(e) => updateFormula({ col1Index: Number(e.target.value) })}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  {columnOptions.map((col) => (
+                    <option key={col.index} value={col.index}>
+                      {col.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  aria-label="معامل العمود الأول"
+                  value={mapping.formula.weight1}
+                  onChange={(e) =>
+                    updateFormula({ weight1: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                  className="font-mono-num h-9 w-12 rounded-lg border border-slate-200 bg-white px-1 text-center text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                العمود الثاني (G)
+              </label>
+              <div className="mt-1 flex gap-1.5">
+                <select
+                  aria-label="العمود الثاني في المعادلة"
+                  value={mapping.formula.col2Index}
+                  onChange={(e) => updateFormula({ col2Index: Number(e.target.value) })}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  {columnOptions.map((col) => (
+                    <option key={col.index} value={col.index}>
+                      {col.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  aria-label="معامل العمود الثاني"
+                  value={mapping.formula.weight2}
+                  onChange={(e) =>
+                    updateFormula({ weight2: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                  className="font-mono-num h-9 w-12 rounded-lg border border-slate-200 bg-white px-1 text-center text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600">
+                العمود الثالث (H)
+              </label>
+              <div className="mt-1 flex gap-1.5">
+                <select
+                  aria-label="العمود الثالث في المعادلة"
+                  value={mapping.formula.col3Index}
+                  onChange={(e) => updateFormula({ col3Index: Number(e.target.value) })}
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-900 focus:border-emerald-600 focus:outline-none"
+                >
+                  {columnOptions.map((col) => (
+                    <option key={col.index} value={col.index}>
+                      {col.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  aria-label="معامل العمود الثالث"
+                  value={mapping.formula.weight3}
+                  onChange={(e) =>
+                    updateFormula({ weight3: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                  className="font-mono-num h-9 w-12 rounded-lg border border-slate-200 bg-white px-1 text-center text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+              <span>القسمة على:</span>
+              <input
+                type="number"
+                min={1}
+                step="0.5"
+                value={mapping.formula.divisor}
+                onChange={(e) =>
+                  updateFormula({ divisor: Math.max(1, Number(e.target.value) || 1) })
+                }
+                className="font-mono-num h-8 w-16 rounded-lg border border-slate-200 bg-white px-2 text-center text-xs font-semibold text-slate-900 focus:border-emerald-600 focus:outline-none"
+              />
+            </label>
+
+            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-700">
+              <input
+                type="checkbox"
+                checked={mapping.formula.treatEmptyAsZero}
+                onChange={(e) => updateFormula({ treatEmptyAsZero: e.target.checked })}
+                className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
+              />
+              <span>اعتبار النقطة الفارغة صفراً (0)</span>
+            </label>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3.5">
           <label
             htmlFor="source-col-select"
             className="block text-xs font-semibold text-slate-700"
           >
-            العمود المصدري (المعدل / النقطة)
+            العمود المصدري (النقطة / المعدل)
           </label>
           <select
             id="source-col-select"
@@ -73,18 +243,23 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
             ))}
           </select>
         </div>
+      )}
 
+      {/* Output Columns: Appreciation (I) & Guidance (J) */}
+      <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         <div>
           <label
-            htmlFor="target-col-select"
+            htmlFor="appreciation-col-select"
             className="block text-xs font-semibold text-slate-700"
           >
-            العمود الهدف (ملاحظة الأستاذ)
+            عمود التقديرات (الافتراضي I)
           </label>
           <select
-            id="target-col-select"
-            value={mapping.targetColIndex}
-            onChange={(e) => onChangeMapping({ targetColIndex: Number(e.target.value) })}
+            id="appreciation-col-select"
+            value={mapping.appreciationColIndex}
+            onChange={(e) =>
+              onChangeMapping({ appreciationColIndex: Number(e.target.value) })
+            }
             className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
           >
             {columnOptions.map((col) => (
@@ -93,30 +268,30 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
                 {col.hasUnlockedCells ? ' — (قابل للتعديل)' : ''}
               </option>
             ))}
-            {!isProtected && (
-              <option value={maxCols}>+ إنشاء عمود جديد ({newColLetter})</option>
-            )}
           </select>
         </div>
 
-        {!isProtected && mapping.targetColIndex >= maxCols && (
-          <div className="sm:col-span-2">
-            <label
-              htmlFor="new-col-header"
-              className="block text-xs font-semibold text-slate-700"
-            >
-              عنوان العمود الجديد
-            </label>
-            <input
-              id="new-col-header"
-              type="text"
-              value={mapping.newTargetHeader}
-              onChange={(e) => onChangeMapping({ newTargetHeader: e.target.value })}
-              placeholder="ملاحظة الأستاذ"
-              className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 focus:border-emerald-600 focus:outline-none"
-            />
-          </div>
-        )}
+        <div>
+          <label
+            htmlFor="guidance-col-select"
+            className="block text-xs font-semibold text-slate-700"
+          >
+            عمود الإرشادات (الافتراضي J)
+          </label>
+          <select
+            id="guidance-col-select"
+            value={mapping.guidanceColIndex}
+            onChange={(e) => onChangeMapping({ guidanceColIndex: Number(e.target.value) })}
+            className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-medium text-slate-900 focus:border-emerald-600 focus:bg-white focus:outline-none"
+          >
+            {columnOptions.map((col) => (
+              <option key={col.index} value={col.index}>
+                {col.label}
+                {col.hasUnlockedCells ? ' — (قابل للتعديل)' : ''}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <div>
           <label
@@ -196,7 +371,7 @@ export const ColumnMapper: React.FC<ColumnMapperProps> = ({
             onChange={(e) => onChangeMapping({ overwriteExisting: e.target.checked })}
             className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
           />
-          <span>تحديث الخلايا المسموح بها التي تحتوي مسبقاً على ملاحظة</span>
+          <span>تحديث خلايا التقديرات والإرشادات الممتلئة مسبقاً</span>
         </label>
 
         {sheetCount > 1 && (

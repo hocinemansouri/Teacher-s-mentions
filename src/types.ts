@@ -15,7 +15,8 @@ export interface GradingRule {
   operator: ConditionOperator;
   value1: string;
   value2: string; // used for 'between'
-  remark: string;
+  appreciation: string; // Column I (التقدير: حسن، جيد، ضعيف...)
+  guidance: string; // Column J (الإرشاد: واصل، أحسنت، عليك بالاجتهاد أكثر...)
   tone: SemanticTone;
 }
 
@@ -25,7 +26,8 @@ export interface RulePreset {
   description: string;
   scaleLabel: string;
   rules: GradingRule[];
-  fallbackRemark: string;
+  fallbackAppreciation: string;
+  fallbackGuidance: string;
   fallbackTone: SemanticTone;
   isCustom?: boolean;
 }
@@ -34,9 +36,9 @@ export type CellValue = string | number | boolean | null | undefined;
 
 export interface SheetProtectionMeta {
   isProtected: boolean;
-  unlockedCells: Set<string>; // e.g. "E5", "F5"
-  formulaCells: Set<string>; // e.g. "E5"
-  unlockedColumns: Set<number>; // 0-based col indices that have at least one unlocked cell
+  unlockedCells: Set<string>; // e.g. "E5", "I5", "J5"
+  formulaCells: Set<string>;
+  unlockedColumns: Set<number>;
 }
 
 export interface SheetData {
@@ -52,26 +54,44 @@ export interface ColumnOption {
   hasUnlockedCells?: boolean;
 }
 
+export type SourceMode = 'formula' | 'single';
+
+export interface AverageFormulaConfig {
+  col1Index: number; // default E (4)
+  weight1: number; // default 1
+  col2Index: number; // default G (6)
+  weight2: number; // default 1
+  col3Index: number; // default H (7)
+  weight3: number; // default 2
+  divisor: number; // default 4
+  treatEmptyAsZero: boolean;
+}
+
 export interface SheetMapping {
   headerRowIndex: number; // 0-based
   startRowIndex: number; // 0-based
   endRowIndex: number; // 0-based inclusive
-  sourceColIndex: number; // 0-based
-  targetColIndex: number; // 0-based (can equal maxCols to create new column if unlocked)
-  newTargetHeader: string;
+  sourceMode: SourceMode;
+  sourceColIndex: number; // used when sourceMode === 'single'
+  formula: AverageFormulaConfig; // used when sourceMode === 'formula'
+  appreciationColIndex: number; // default I (8)
+  guidanceColIndex: number; // default J (9)
   overwriteExisting: boolean;
 }
 
 export interface RowEvaluation {
   rowIndex: number;
-  sourceRaw: CellValue;
-  sourceNumeric: number | null;
-  computedRemark: string | null;
+  calculatedAverage: number | null; // Computed in-app only; never exported to Excel
+  computedAppreciation: string | null;
+  computedGuidance: string | null;
   tone: SemanticTone;
   matchedRuleId: string | null;
-  isManualOverride: boolean;
-  finalRemark: CellValue;
-  isTargetLocked: boolean;
+  isManualAppreciation: boolean;
+  isManualGuidance: boolean;
+  finalAppreciation: CellValue;
+  finalGuidance: CellValue;
+  isAppreciationLocked: boolean;
+  isGuidanceLocked: boolean;
 }
 
 export interface CellPatch {

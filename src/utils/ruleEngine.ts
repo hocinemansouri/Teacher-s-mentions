@@ -1,4 +1,5 @@
 import {
+  AverageFormulaConfig,
   CellValue,
   ConditionOperator,
   GradingRule,
@@ -14,7 +15,7 @@ export const OPERATOR_LABELS: Record<ConditionOperator, string> = {
   between: 'محصور بين',
   eq: 'يساوي (=)',
   neq: 'لا يساوي (≠)',
-  empty: 'خلية فارغة',
+  empty: 'خلية فارغة / ناقصة',
 };
 
 export const TONE_STYLES: Record<
@@ -36,7 +37,7 @@ export const TONE_STYLES: Record<
   amber: {
     badge: 'bg-amber-50 text-amber-800 border-amber-200',
     dot: 'bg-amber-500',
-    label: 'يحتاج لمجهود',
+    label: 'متوسط / تنبيه',
     bar: 'bg-amber-500',
   },
   rose: {
@@ -56,10 +57,11 @@ export const TONE_STYLES: Record<
 export const BUILTIN_PRESETS: RulePreset[] = [
   {
     id: 'preset-20-standard',
-    name: 'سلم التنقيط على 20 (الأساسي)',
-    description: 'توزيع متوازن للملاحظات من أقل من 8 إلى 20',
+    name: 'النموذج الأساسي (سلم 20 — تقديرات وإرشادات)',
+    description: 'حساب المعدل وتوزيع التقديرات (العمود I) والإرشادات التربوية (العمود J)',
     scaleLabel: '0 — 20',
-    fallbackRemark: 'ممتاز، نتائج مشرفة',
+    fallbackAppreciation: 'ممتاز',
+    fallbackGuidance: 'عمل ممتاز، أحسنت وواصل هذا التألق',
     fallbackTone: 'emerald',
     rules: [
       {
@@ -67,7 +69,8 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'empty',
         value1: '',
         value2: '',
-        remark: 'غائب / نقطة غير مسجلة',
+        appreciation: 'غائب',
+        guidance: 'نقاط غير مكتملة، يرجى التحقق من الغياب',
         tone: 'slate',
       },
       {
@@ -75,7 +78,8 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'lt',
         value1: '8',
         value2: '',
-        remark: 'ضعيف، يحتاج إلى مراجعة ومتابعة',
+        appreciation: 'ضعيف',
+        guidance: 'نتائج دون المطلوب، عليك بالمراجعة الجادة والتركيز أكثر',
         tone: 'rose',
       },
       {
@@ -83,7 +87,8 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'lt',
         value1: '10',
         value2: '',
-        remark: 'ابذل مجهوداً أكبر',
+        appreciation: 'ناقص',
+        guidance: 'عليك بالاجتهاد أكثر وبذل مجهود إضافي',
         tone: 'amber',
       },
       {
@@ -91,7 +96,8 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'lt',
         value1: '12',
         value2: '',
-        remark: 'حسن، واصل الاجتهاد',
+        appreciation: 'مقبول',
+        guidance: 'نتائج متوسطة، بإمكانك تحقيق الأفضل بالمثابرة',
         tone: 'sky',
       },
       {
@@ -99,7 +105,8 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'lt',
         value1: '14',
         value2: '',
-        remark: 'قريب من الجيد',
+        appreciation: 'حسن',
+        guidance: 'عمل حسن، واصل الاجتهاد على نفس الوتيرة',
         tone: 'sky',
       },
       {
@@ -107,57 +114,64 @@ export const BUILTIN_PRESETS: RulePreset[] = [
         operator: 'lt',
         value1: '16',
         value2: '',
-        remark: 'جيد جداً، عمل منتظم',
+        appreciation: 'جيد',
+        guidance: 'أحسنت، نتائج جيدة ومشجعة جداً',
         tone: 'emerald',
       },
     ],
   },
   {
-    id: 'preset-20-short',
-    name: 'سلم 20 (ملاحظات مختصرة)',
-    description: 'تقديرات موجزة ومباشرة لكشوف النقاط الرسمية',
+    id: 'preset-20-concise',
+    name: 'سلم 20 (تقديرات وإرشادات مختصرة)',
+    description: 'عبارات موجزة ومباشرة لكشوف النقاط الرسمية',
     scaleLabel: '0 — 20',
-    fallbackRemark: 'ممتاز',
+    fallbackAppreciation: 'ممتاز',
+    fallbackGuidance: 'أحسنت، واصل التميز',
     fallbackTone: 'emerald',
     rules: [
       {
         id: 's1',
-        operator: 'lt',
-        value1: '8',
+        operator: 'empty',
+        value1: '',
         value2: '',
-        remark: 'ضعيف',
-        tone: 'rose',
+        appreciation: 'غير مقيم',
+        guidance: 'نقطة ناقصة',
+        tone: 'slate',
       },
       {
         id: 's2',
         operator: 'lt',
-        value1: '10',
+        value1: '8',
         value2: '',
-        remark: 'عمل ناقص',
-        tone: 'amber',
+        appreciation: 'ضعيف',
+        guidance: 'تحتاج إلى متابعة ومراجعة',
+        tone: 'rose',
       },
       {
         id: 's3',
         operator: 'lt',
-        value1: '12',
+        value1: '10',
         value2: '',
-        remark: 'مقبول',
-        tone: 'sky',
+        appreciation: 'متوسط',
+        guidance: 'عليك بالاجتهاد أكثر',
+        tone: 'amber',
       },
       {
         id: 's4',
         operator: 'lt',
-        value1: '14',
+        value1: '12',
         value2: '',
-        remark: 'جيد',
+        appreciation: 'حسن',
+        guidance: 'واصل العمل',
         tone: 'sky',
       },
       {
         id: 's5',
         operator: 'lt',
-        value1: '16',
+        value1: '15',
         value2: '',
-        remark: 'جيد جداً',
+        appreciation: 'جيد',
+        guidance: 'عمل جيد، أحسنت',
         tone: 'emerald',
       },
     ],
@@ -165,93 +179,61 @@ export const BUILTIN_PRESETS: RulePreset[] = [
   {
     id: 'preset-10-primary',
     name: 'سلم التنقيط على 10 (الابتدائي)',
-    description: 'مناسب لتلاميذ التعليم الابتدائي وتقييمات المعدل من 10',
+    description: 'تقديرات وإرشادات تشجيعية لتلاميذ التعليم الابتدائي',
     scaleLabel: '0 — 10',
-    fallbackRemark: 'ممتاز، أحسنت يا بطل',
+    fallbackAppreciation: 'ممتاز',
+    fallbackGuidance: 'عمل رائع، أحسنت يا بطل وواصل التفوق',
     fallbackTone: 'emerald',
     rules: [
       {
         id: 'p1',
-        operator: 'lt',
-        value1: '4',
+        operator: 'empty',
+        value1: '',
         value2: '',
-        remark: 'ضعيف، يحتاج إلى دعم ومرافقة',
-        tone: 'rose',
+        appreciation: 'غائب',
+        guidance: 'لم يجرِ التقييم',
+        tone: 'slate',
       },
       {
         id: 'p2',
         operator: 'lt',
-        value1: '5',
+        value1: '4',
         value2: '',
-        remark: 'نتائج غير كافية، ابذل مجهوداً أكبر',
-        tone: 'amber',
+        appreciation: 'ضعيف',
+        guidance: 'تحتاج إلى دعم ومراجعة الدروس بانتظام',
+        tone: 'rose',
       },
       {
         id: 'p3',
         operator: 'lt',
-        value1: '7',
+        value1: '5',
         value2: '',
-        remark: 'حسن، في تحسن مستمر',
-        tone: 'sky',
+        appreciation: 'ناقص',
+        guidance: 'عليك بالاجتهاد أكثر، أنت قادر على الأفضل',
+        tone: 'amber',
       },
       {
         id: 'p4',
         operator: 'lt',
-        value1: '8.5',
+        value1: '7',
         value2: '',
-        remark: 'جيد جداً، واصل التألق',
-        tone: 'emerald',
-      },
-    ],
-  },
-  {
-    id: 'preset-100-percent',
-    name: 'النسبة المئوية (من 100)',
-    description: 'لتقييم الاختبارات والدرجات من 100 نقطة',
-    scaleLabel: '0 — 100',
-    fallbackRemark: 'ممتاز',
-    fallbackTone: 'emerald',
-    rules: [
-      {
-        id: 'c1',
-        operator: 'lt',
-        value1: '50',
-        value2: '',
-        remark: 'دون المستوى المطلوب',
-        tone: 'rose',
-      },
-      {
-        id: 'c2',
-        operator: 'lt',
-        value1: '65',
-        value2: '',
-        remark: 'مقبول، يمكنك تحقيق الأفضل',
-        tone: 'amber',
-      },
-      {
-        id: 'c3',
-        operator: 'lt',
-        value1: '75',
-        value2: '',
-        remark: 'جيد',
+        appreciation: 'حسن',
+        guidance: 'عمل حسن، واصل الانتباه في القسم',
         tone: 'sky',
       },
       {
-        id: 'c4',
+        id: 'p5',
         operator: 'lt',
-        value1: '85',
+        value1: '8.5',
         value2: '',
-        remark: 'جيد جداً',
+        appreciation: 'جيد',
+        guidance: 'نتائج جيدة جداً، بارك الله فيك',
         tone: 'emerald',
       },
     ],
   },
 ];
 
-/**
- * Normalizes Eastern Arabic numerals (٠-٩) and Arabic decimal comma (، or ,)
- * into a standard JavaScript number if parseable.
- */
 export function parseNumericCell(raw: CellValue): number | null {
   if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
   if (typeof raw === 'number') {
@@ -275,12 +257,53 @@ export function isCellEmpty(raw: CellValue): boolean {
   return false;
 }
 
+/**
+ * Computes student's average from row cells: (E*1 + G*1 + H*2) / 4
+ */
+export function computeRowFormulaAverage(
+  row: CellValue[],
+  formula: AverageFormulaConfig
+): number | null {
+  const raw1 = row[formula.col1Index];
+  const raw2 = row[formula.col2Index];
+  const raw3 = row[formula.col3Index];
+
+  const n1 = parseNumericCell(raw1);
+  const n2 = parseNumericCell(raw2);
+  const n3 = parseNumericCell(raw3);
+
+  // If all three cells are empty/non-numeric, return null
+  if (n1 === null && n2 === null && n3 === null) {
+    return null;
+  }
+
+  if (!formula.treatEmptyAsZero) {
+    if (n1 === null || n2 === null || n3 === null) {
+      return null;
+    }
+  }
+
+  const v1 = n1 ?? 0;
+  const v2 = n2 ?? 0;
+  const v3 = n3 ?? 0;
+  const div = formula.divisor > 0 ? formula.divisor : 4;
+
+  const avg = (v1 * formula.weight1 + v2 * formula.weight2 + v3 * formula.weight3) / div;
+  return Math.round(avg * 100) / 100;
+}
+
 export function evaluateRules(
   rawValue: CellValue,
   rules: GradingRule[],
-  fallbackRemark: string,
+  fallbackAppreciation: string,
+  fallbackGuidance: string,
   fallbackTone: SemanticTone
-): { remark: string | null; tone: SemanticTone; ruleId: string | null } {
+): {
+  appreciation: string | null;
+  guidance: string | null;
+  tone: SemanticTone;
+  ruleId: string | null;
+} {
   const empty = isCellEmpty(rawValue);
   const numericVal = parseNumericCell(rawValue);
   const textVal = empty ? '' : String(rawValue).trim();
@@ -288,7 +311,12 @@ export function evaluateRules(
   for (const rule of rules) {
     if (rule.operator === 'empty') {
       if (empty) {
-        return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+        return {
+          appreciation: rule.appreciation,
+          guidance: rule.guidance,
+          tone: rule.tone,
+          ruleId: rule.id,
+        };
       }
       continue;
     }
@@ -301,10 +329,20 @@ export function evaluateRules(
       const targetNum = parseNumericCell(rule.value1);
       if (numericVal !== null && targetNum !== null) {
         if (numericVal === targetNum) {
-          return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+          return {
+            appreciation: rule.appreciation,
+            guidance: rule.guidance,
+            tone: rule.tone,
+            ruleId: rule.id,
+          };
         }
       } else if (textVal.toLowerCase() === rule.value1.trim().toLowerCase()) {
-        return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+        return {
+          appreciation: rule.appreciation,
+          guidance: rule.guidance,
+          tone: rule.tone,
+          ruleId: rule.id,
+        };
       }
       continue;
     }
@@ -313,15 +351,24 @@ export function evaluateRules(
       const targetNum = parseNumericCell(rule.value1);
       if (numericVal !== null && targetNum !== null) {
         if (numericVal !== targetNum) {
-          return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+          return {
+            appreciation: rule.appreciation,
+            guidance: rule.guidance,
+            tone: rule.tone,
+            ruleId: rule.id,
+          };
         }
       } else if (textVal.toLowerCase() !== rule.value1.trim().toLowerCase()) {
-        return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+        return {
+          appreciation: rule.appreciation,
+          guidance: rule.guidance,
+          tone: rule.tone,
+          ruleId: rule.id,
+        };
       }
       continue;
     }
 
-    // Numeric comparison operators
     if (numericVal === null) continue;
     const v1 = parseNumericCell(rule.value1);
     if (v1 === null) continue;
@@ -329,22 +376,42 @@ export function evaluateRules(
     switch (rule.operator) {
       case 'lt':
         if (numericVal < v1) {
-          return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+          return {
+            appreciation: rule.appreciation,
+            guidance: rule.guidance,
+            tone: rule.tone,
+            ruleId: rule.id,
+          };
         }
         break;
       case 'lte':
         if (numericVal <= v1) {
-          return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+          return {
+            appreciation: rule.appreciation,
+            guidance: rule.guidance,
+            tone: rule.tone,
+            ruleId: rule.id,
+          };
         }
         break;
       case 'gt':
         if (numericVal > v1) {
-          return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+          return {
+            appreciation: rule.appreciation,
+            guidance: rule.guidance,
+            tone: rule.tone,
+            ruleId: rule.id,
+          };
         }
         break;
       case 'gte':
         if (numericVal >= v1) {
-          return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+          return {
+            appreciation: rule.appreciation,
+            guidance: rule.guidance,
+            tone: rule.tone,
+            ruleId: rule.id,
+          };
         }
         break;
       case 'between': {
@@ -353,7 +420,12 @@ export function evaluateRules(
           const min = Math.min(v1, v2);
           const max = Math.max(v1, v2);
           if (numericVal >= min && numericVal <= max) {
-            return { remark: rule.remark, tone: rule.tone, ruleId: rule.id };
+            return {
+              appreciation: rule.appreciation,
+              guidance: rule.guidance,
+              tone: rule.tone,
+              ruleId: rule.id,
+            };
           }
         }
         break;
@@ -361,15 +433,23 @@ export function evaluateRules(
     }
   }
 
-  if (fallbackRemark.trim() !== '' && !empty) {
-    return { remark: fallbackRemark, tone: fallbackTone, ruleId: 'fallback' };
+  if (
+    (fallbackAppreciation.trim() !== '' || fallbackGuidance.trim() !== '') &&
+    !empty
+  ) {
+    return {
+      appreciation: fallbackAppreciation,
+      guidance: fallbackGuidance,
+      tone: fallbackTone,
+      ruleId: 'fallback',
+    };
   }
 
-  return { remark: null, tone: 'slate', ruleId: null };
+  return { appreciation: null, guidance: null, tone: 'slate', ruleId: null };
 }
 
-const CUSTOM_PRESETS_KEY = 'ostad_remarks_custom_presets_v1';
-const ACTIVE_CONFIG_KEY = 'ostad_remarks_active_rules_v1';
+const CUSTOM_PRESETS_KEY = 'ostad_remarks_custom_presets_v2';
+const ACTIVE_CONFIG_KEY = 'ostad_remarks_active_rules_v2';
 
 export function loadCustomPresets(): RulePreset[] {
   try {
@@ -392,7 +472,8 @@ export function saveCustomPresets(presets: RulePreset[]): void {
 
 export function loadSavedActiveRules(): {
   rules: GradingRule[];
-  fallbackRemark: string;
+  fallbackAppreciation: string;
+  fallbackGuidance: string;
   fallbackTone: SemanticTone;
 } | null {
   try {
@@ -410,7 +491,8 @@ export function loadSavedActiveRules(): {
 
 export function saveActiveRules(data: {
   rules: GradingRule[];
-  fallbackRemark: string;
+  fallbackAppreciation: string;
+  fallbackGuidance: string;
   fallbackTone: SemanticTone;
 }): void {
   try {

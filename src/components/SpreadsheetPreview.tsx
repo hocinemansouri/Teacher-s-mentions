@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { CellValue, RowEvaluation, SheetData, SheetMapping } from '../types';
 import { columnIndexToLetter, isCellUnlocked } from '../utils/excelService';
-import { TONE_STYLES } from '../utils/ruleEngine';
 
 interface SpreadsheetPreviewProps {
   fileName: string | null;
@@ -24,8 +23,8 @@ interface SpreadsheetPreviewProps {
   onUploadFile: (file: File) => void;
   onLoadSample: () => void;
   onDownloadTemplate: () => void;
-  onManualOverride: (rowIndex: number, value: string) => void;
-  onClearManualOverride: (rowIndex: number) => void;
+  onManualOverride: (rowIndex: number, target: 'appreciation' | 'guidance', value: string) => void;
+  onClearManualOverride: (rowIndex: number, target: 'appreciation' | 'guidance') => void;
   onEditCell: (rowIndex: number, colIndex: number, value: string) => void;
 }
 
@@ -49,14 +48,32 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState<'all' | 'attention' | 'overridden'>('all');
-  const [editingCell, setEditingCell] = useState<{ row: number; col: number } | null>(null);
+  const [editingCell, setEditingCell] = useState<{
+    row: number;
+    col: number;
+    targetType?: 'appreciation' | 'guidance';
+  } | null>(null);
   const [editValue, setEditValue] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
   const maxCols = useMemo(() => {
-    const base = rows.reduce((max, r) => Math.max(max, r.length), 0);
-    return isProtected ? base : Math.max(base, mapping.targetColIndex + 1);
-  }, [rows, mapping.targetColIndex, isProtected]);
+    return rows.reduce((max, r) => Math.max(max, r.length), 0);
+  }, [rows]);
+
+  const formulaInputCols = useMemo(() => {
+    if (mapping.sourceMode === 'formula') {
+      return new Set([
+        mapping.formula.col1Index,
+        mapping.formula.col2Index,
+        mapping.formula.col3Index,
+      ]);
+    }
+    return new Set([mapping.sourceColIndex]);
+  }, [mapping]);
+
+  // Show the virtual calculated average column right before the Appreciation column (I)
+  const insertAvgBeforeCol = mapping.appreciationColIndex;
+  const showVirtualAvg = mapping.sourceMode === 'formula';
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -78,17 +95,27 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
         if (!isDataRow || !evalInfo) continue;
         if (evalInfo.tone !== 'rose' && evalInfo.tone !== 'amber') continue;
       } else if (filterMode === 'overridden') {
-        if (!isDataRow || !evalInfo?.isManualOverride) continue;
+        if (
+          !isDataRow ||
+          (!evalInfo?.isManualAppreciation && !evalInfo?.isManualGuidance)
+        ) {
+          continue;
+        }
       }
 
       if (q) {
         const rowMatches = rows[r].some((cell) =>
           String(cell ?? '').toLowerCase().includes(q)
         );
-        const remarkMatches = String(evalInfo?.finalRemark ?? '')
+        const appMatches = String(evalInfo?.finalAppreciation ?? '')
           .toLowerCase()
           .includes(q);
-        if (!rowMatches && !remarkMatches && r !== mapping.headerRowIndex) continue;
+        const guidMatches = String(evalInfo?.finalGuidance ?? '')
+          .toLowerCase()
+          .includes(q);
+        if (!rowMatches && !appMatches && !guidMatches && r !== mapping.headerRowIndex) {
+          continue;
+        }
       }
 
       indices.push(r);
@@ -96,18 +123,39 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
     return indices;
   }, [rows, evaluations, searchQuery, filterMode, mapping]);
 
-  const startEditing = (rowIdx: number, colIdx: number, currentVal: CellValue) => {
-    setEditingCell({ row: rowIdx, col: colIdx });
+  const startEditing = (
+    rowIdx: number,
+    colIdx: number,
+    currentVal: CellValue,
+    targetType?: 'appreciation' | 'guidance'
+  ) => {
+    setEditingCell({ row: rowIdx, col: colIdx, targetType });
     setEditValue(String(currentVal ?? ''));
   };
 
-  const commitEdit = (rowIdx: number, colIdx: number, isTarget: boolean) => {
-    if (isTarget) {
-      onManualOverride(rowIdx, editValue);
+  const commitEdit = () => {
+    if (!editingCell) return;
+    if (editingCell.targetType) {
+      onManualOverride(editingCell.row, editingCell.targetType, editValue);
     } else {
-      onEditCell(rowIdx, colIdx, editValue);
+      onEditCell(editingCell.row, editingCell.col, editValue);
     }
     setEditingCell(null);
+  };
+
+  const toneTextClass = (tone?: string) => {
+    switch (tone) {
+      case 'rose':
+        return 'text-rose-700';
+      case 'amber':
+        return 'text-amber-700';
+      case 'sky':
+        return 'text-sky-800';
+      case 'emerald':
+        return 'text-emerald-800';
+      default:
+        return 'text-slate-700';
+    }
   };
 
   if (!fileName || rows.length === 0) {
@@ -135,8 +183,10 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
         <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-600">
           اسحب وأفلت ملف <span className="font-mono-num font-semibold">.xlsx</span> أو{' '}
           <span className="font-mono-num font-semibold">.xls</span> أو{' '}
-          <span className="font-mono-num font-semibold">.csv</span> هنا. يحافظ التطبيق على تنسيق
-          الملف الأصلي وأقفاله ويعدّل فقط الخلايا المسموح بها.
+          <span className="font-mono-num font-semibold">.csv</span> هنا. يحسب التطبيق المعدل من{' '}
+          <span className="font-mono-num font-semibold">(E + G + 2×H) ÷ 4</span> دون إضافته
+          للملف، ويملأ التقديرات (<span className="font-mono-num font-semibold">I</span>) والإرشادات
+          (<span className="font-mono-num font-semibold">J</span>).
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -176,9 +226,114 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
     );
   }
 
+  const renderTargetCell = (
+    rowIdx: number,
+    colIdx: number,
+    targetType: 'appreciation' | 'guidance',
+    evalInfo: RowEvaluation | undefined,
+    rawCell: CellValue
+  ) => {
+    const isLocked =
+      targetType === 'appreciation'
+        ? evalInfo?.isAppreciationLocked ?? false
+        : evalInfo?.isGuidanceLocked ?? false;
+    const isManual =
+      targetType === 'appreciation'
+        ? evalInfo?.isManualAppreciation ?? false
+        : evalInfo?.isManualGuidance ?? false;
+    const displayVal =
+      targetType === 'appreciation'
+        ? evalInfo?.finalAppreciation ?? rawCell ?? ''
+        : evalInfo?.finalGuidance ?? rawCell ?? '';
+
+    const isEditing =
+      editingCell?.row === rowIdx &&
+      editingCell?.col === colIdx &&
+      editingCell?.targetType === targetType;
+
+    return (
+      <td
+        key={`col-${colIdx}`}
+        className={`${
+          targetType === 'guidance' ? 'min-w-[200px]' : 'min-w-[120px]'
+        } border-l border-slate-100 px-2.5 py-1.5 ${
+          isLocked ? 'bg-slate-50/80' : 'bg-emerald-50/20'
+        }`}
+      >
+        {isLocked ? (
+          <div
+            className="flex items-center justify-between gap-2 text-xs text-slate-500"
+            title="هذه الخلية مقفلة في ملف Excel ولن يتم تعديلها"
+          >
+            <span>{String(rawCell || '—')}</span>
+            <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          </div>
+        ) : isEditing ? (
+          <div className="flex items-center gap-1">
+            <input
+              type="text"
+              autoFocus
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitEdit();
+                if (e.key === 'Escape') setEditingCell(null);
+              }}
+              className="h-8 flex-1 rounded border border-emerald-500 bg-white px-2 text-xs text-slate-900 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={commitEdit}
+              aria-label="حفظ التعديل"
+              className="flex h-8 w-8 items-center justify-center rounded bg-emerald-700 text-white hover:bg-emerald-800"
+            >
+              <Check className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        ) : (
+          <div className="group flex items-center justify-between gap-2">
+            <span
+              className={`text-xs font-semibold ${
+                displayVal ? toneTextClass(evalInfo?.tone) : 'text-slate-400'
+              }`}
+            >
+              {String(displayVal || '—')}
+              {isManual && (
+                <span className="mr-1.5 text-[10px] font-medium text-slate-400">(يدوي)</span>
+              )}
+            </span>
+
+            <div className="flex items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100">
+              {isManual && (
+                <button
+                  type="button"
+                  onClick={() => onClearManualOverride(rowIdx, targetType)}
+                  title="إرجاع للقيمة التلقائية"
+                  aria-label="إرجاع للقيمة التلقائية"
+                  className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => startEditing(rowIdx, colIdx, displayVal, targetType)}
+                title="تعديل يدوياً"
+                aria-label="تعديل الخلية يدوياً"
+                className="rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-900"
+              >
+                <Edit3 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+      </td>
+    );
+  };
+
   return (
     <section
-      aria-label="معاينة جدول النقاط والملاحظات"
+      aria-label="معاينة جدول النقاط والتقديرات والإرشادات"
       onDragOver={(e) => {
         e.preventDefault();
         setIsDragging(true);
@@ -285,33 +440,49 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
                 #
               </th>
               {Array.from({ length: maxCols }).map((_, colIdx) => {
-                const isSource = colIdx === mapping.sourceColIndex;
-                const isTarget = colIdx === mapping.targetColIndex;
+                const isFormulaInput = formulaInputCols.has(colIdx);
+                const isAppreciation = colIdx === mapping.appreciationColIndex;
+                const isGuidance = colIdx === mapping.guidanceColIndex;
+
                 return (
-                  <th
-                    key={colIdx}
-                    className={`min-w-[110px] border-b border-l border-slate-200 px-3 py-2 text-center font-mono-num ${
-                      isSource
-                        ? 'bg-sky-50 text-sky-900'
-                        : isTarget
-                        ? 'bg-emerald-50 text-emerald-900'
-                        : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <span>{columnIndexToLetter(colIdx)}</span>
-                      {isSource && (
-                        <span className="font-sans text-[11px] font-bold text-sky-700">
-                          (المصدر)
-                        </span>
-                      )}
-                      {isTarget && (
-                        <span className="font-sans text-[11px] font-bold text-emerald-700">
-                          (الملاحظة)
-                        </span>
-                      )}
-                    </div>
-                  </th>
+                  <React.Fragment key={colIdx}>
+                    {showVirtualAvg && colIdx === insertAvgBeforeCol && (
+                      <th className="min-w-[115px] border-b border-l border-amber-200 bg-amber-50 px-3 py-2 text-center text-amber-900">
+                        <div className="text-[11px] font-bold">المعدل المحسوب</div>
+                        <div className="text-[10px] font-medium text-amber-700">
+                          (للمعاينة فقط)
+                        </div>
+                      </th>
+                    )}
+                    <th
+                      className={`min-w-[96px] border-b border-l border-slate-200 px-2.5 py-2 text-center font-mono-num ${
+                        isFormulaInput
+                          ? 'bg-sky-50 text-sky-900'
+                          : isAppreciation || isGuidance
+                          ? 'bg-emerald-50 text-emerald-900'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      <div className="flex items-center justify-center gap-1">
+                        <span>{columnIndexToLetter(colIdx)}</span>
+                        {isFormulaInput && (
+                          <span className="font-sans text-[10px] font-bold text-sky-700">
+                            (نقطة)
+                          </span>
+                        )}
+                        {isAppreciation && (
+                          <span className="font-sans text-[10px] font-bold text-emerald-700">
+                            (التقدير)
+                          </span>
+                        )}
+                        {isGuidance && (
+                          <span className="font-sans text-[10px] font-bold text-emerald-700">
+                            (الإرشاد)
+                          </span>
+                        )}
+                      </div>
+                    </th>
+                  </React.Fragment>
                 );
               })}
             </tr>
@@ -321,7 +492,7 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
             {filteredRowIndices.length === 0 ? (
               <tr>
                 <td
-                  colSpan={maxCols + 1}
+                  colSpan={maxCols + (showVirtualAvg ? 2 : 1)}
                   className="py-12 text-center text-sm text-slate-500"
                 >
                   لا توجد صفوف مطابقة لخيارات البحث أو التصفية الحالية.
@@ -351,187 +522,133 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
                     </td>
 
                     {Array.from({ length: maxCols }).map((_, colIdx) => {
-                      const isSource = colIdx === mapping.sourceColIndex;
-                      const isTarget = colIdx === mapping.targetColIndex;
+                      const isFormulaInput = formulaInputCols.has(colIdx);
+                      const isAppreciation = colIdx === mapping.appreciationColIndex;
+                      const isGuidance = colIdx === mapping.guidanceColIndex;
+
+                      const avgCell =
+                        showVirtualAvg && colIdx === insertAvgBeforeCol ? (
+                          <td
+                            key={`avg-${rowIdx}`}
+                            className={`border-l border-amber-100 px-3 py-2 text-center font-mono-num text-xs ${
+                              isHeader
+                                ? 'bg-amber-50/70 font-bold text-amber-900'
+                                : isData
+                                ? 'bg-amber-50/30 font-bold text-slate-900'
+                                : 'bg-slate-50/40 text-slate-400'
+                            }`}
+                          >
+                            {isHeader
+                              ? 'المعدل'
+                              : isData
+                              ? evalInfo?.calculatedAverage !== null &&
+                                evalInfo?.calculatedAverage !== undefined
+                                ? evalInfo.calculatedAverage.toFixed(2)
+                                : '—'
+                              : ''}
+                          </td>
+                        ) : null;
+
+                      if (isData && isAppreciation) {
+                        return (
+                          <React.Fragment key={colIdx}>
+                            {avgCell}
+                            {renderTargetCell(
+                              rowIdx,
+                              colIdx,
+                              'appreciation',
+                              evalInfo,
+                              row[colIdx]
+                            )}
+                          </React.Fragment>
+                        );
+                      }
+
+                      if (isData && isGuidance) {
+                        return (
+                          <React.Fragment key={colIdx}>
+                            {avgCell}
+                            {renderTargetCell(
+                              rowIdx,
+                              colIdx,
+                              'guidance',
+                              evalInfo,
+                              row[colIdx]
+                            )}
+                          </React.Fragment>
+                        );
+                      }
+
                       const cellUnlocked = activeSheet
                         ? isCellUnlocked(activeSheet, rowIdx, colIdx)
                         : false;
                       const cellRef = `${columnIndexToLetter(colIdx)}${rowIdx + 1}`.toUpperCase();
                       const isFormula = activeSheet?.protection.formulaCells.has(cellRef) ?? false;
-
-                      if (isHeader && isTarget && colIdx >= row.length && !isProtected) {
-                        return (
-                          <td
-                            key={colIdx}
-                            className="border-l border-slate-100 bg-emerald-50/50 px-3 py-2 text-emerald-950"
-                          >
-                            {mapping.newTargetHeader || 'ملاحظة الأستاذ'}
-                          </td>
-                        );
-                      }
-
-                      if (isData && isTarget) {
-                        const displayRemark = evalInfo?.finalRemark ?? row[colIdx] ?? '';
-                        const toneStyle = evalInfo
-                          ? TONE_STYLES[evalInfo.tone]
-                          : TONE_STYLES.slate;
-                        const isEditing =
-                          editingCell?.row === rowIdx && editingCell?.col === colIdx;
-                        const lockedTarget = evalInfo?.isTargetLocked ?? false;
-
-                        return (
-                          <td
-                            key={colIdx}
-                            className={`min-w-[200px] border-l border-slate-100 px-2.5 py-1.5 ${
-                              lockedTarget ? 'bg-slate-50/80' : 'bg-emerald-50/20'
-                            }`}
-                          >
-                            {lockedTarget ? (
-                              <div
-                                className="flex items-center justify-between gap-2 text-xs text-slate-500"
-                                title="هذه الخلية مقفلة في ملف Excel ولن يتم تعديلها"
-                              >
-                                <span>{String(row[colIdx] || '—')}</span>
-                                <Lock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                              </div>
-                            ) : isEditing ? (
-                              <div className="flex items-center gap-1">
-                                <input
-                                  type="text"
-                                  autoFocus
-                                  value={editValue}
-                                  onChange={(e) => setEditValue(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') commitEdit(rowIdx, colIdx, true);
-                                    if (e.key === 'Escape') setEditingCell(null);
-                                  }}
-                                  className="h-8 flex-1 rounded border border-emerald-500 bg-white px-2 text-xs text-slate-900 focus:outline-none"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => commitEdit(rowIdx, colIdx, true)}
-                                  aria-label="حفظ التعديل"
-                                  className="flex h-8 w-8 items-center justify-center rounded bg-emerald-700 text-white hover:bg-emerald-800"
-                                >
-                                  <Check className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="group flex items-center justify-between gap-2">
-                                <span
-                                  className={`text-xs font-semibold ${
-                                    displayRemark
-                                      ? evalInfo?.tone === 'rose'
-                                        ? 'text-rose-700'
-                                        : evalInfo?.tone === 'amber'
-                                        ? 'text-amber-700'
-                                        : evalInfo?.tone === 'sky'
-                                        ? 'text-sky-800'
-                                        : evalInfo?.tone === 'emerald'
-                                        ? 'text-emerald-800'
-                                        : 'text-slate-700'
-                                      : 'text-slate-400'
-                                  }`}
-                                >
-                                  {String(displayRemark || '—')}
-                                  {evalInfo?.isManualOverride && (
-                                    <span className="mr-1.5 text-[10px] font-medium text-slate-400">
-                                      (يدوي)
-                                    </span>
-                                  )}
-                                </span>
-
-                                <div className="flex items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100">
-                                  {evalInfo?.isManualOverride && (
-                                    <button
-                                      type="button"
-                                      onClick={() => onClearManualOverride(rowIdx)}
-                                      title="إرجاع للملاحظة التلقائية"
-                                      aria-label="إرجاع للملاحظة التلقائية"
-                                      className="rounded p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
-                                    >
-                                      <RotateCcw className="h-3 w-3" />
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => startEditing(rowIdx, colIdx, displayRemark)}
-                                    title="تعديل الملاحظة يدوياً"
-                                    aria-label="تعديل الملاحظة يدوياً"
-                                    className={`rounded p-1 hover:bg-slate-200 ${
-                                      toneStyle ? 'text-slate-500 hover:text-slate-900' : ''
-                                    }`}
-                                  >
-                                    <Edit3 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            )}
-                          </td>
-                        );
-                      }
-
                       const cellVal = row[colIdx];
                       const isNumeric = typeof cellVal === 'number';
                       const canEditThisCell = isData && cellUnlocked && !isFormula;
                       const isEditingThis =
-                        editingCell?.row === rowIdx && editingCell?.col === colIdx;
+                        editingCell?.row === rowIdx &&
+                        editingCell?.col === colIdx &&
+                        !editingCell.targetType;
 
                       return (
-                        <td
-                          key={colIdx}
-                          className={`border-l border-slate-100 px-3 py-2 ${
-                            isSource && isData
-                              ? 'bg-sky-50/30 font-mono-num font-semibold text-slate-900'
-                              : isNumeric
-                              ? 'font-mono-num text-slate-800'
-                              : 'text-slate-700'
-                          }`}
-                        >
-                          {isEditingThis ? (
-                            <div className="flex items-center gap-1">
-                              <input
-                                type="text"
-                                dir="ltr"
-                                autoFocus
-                                value={editValue}
-                                onChange={(e) => setEditValue(e.target.value)}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') commitEdit(rowIdx, colIdx, false);
-                                  if (e.key === 'Escape') setEditingCell(null);
-                                }}
-                                className="font-mono-num h-7 w-20 rounded border border-emerald-500 bg-white px-1.5 text-center text-xs text-slate-900 focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => commitEdit(rowIdx, colIdx, false)}
-                                aria-label="حفظ النقطة"
-                                className="flex h-7 w-7 items-center justify-center rounded bg-emerald-700 text-white hover:bg-emerald-800"
-                              >
-                                <Check className="h-3 w-3" />
-                              </button>
-                            </div>
-                          ) : (
-                            <div className="group flex items-center justify-between gap-1.5">
-                              <span>
-                                {cellVal !== undefined && cellVal !== null && cellVal !== ''
-                                  ? String(cellVal)
-                                  : ''}
-                              </span>
-                              {canEditThisCell && (
+                        <React.Fragment key={colIdx}>
+                          {avgCell}
+                          <td
+                            className={`border-l border-slate-100 px-3 py-2 ${
+                              isFormulaInput && isData
+                                ? 'bg-sky-50/30 font-mono-num font-semibold text-slate-900'
+                                : isNumeric
+                                ? 'font-mono-num text-slate-800'
+                                : 'text-slate-700'
+                            }`}
+                          >
+                            {isEditingThis ? (
+                              <div className="flex items-center gap-1">
+                                <input
+                                  type="text"
+                                  dir="ltr"
+                                  autoFocus
+                                  value={editValue}
+                                  onChange={(e) => setEditValue(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') commitEdit();
+                                    if (e.key === 'Escape') setEditingCell(null);
+                                  }}
+                                  className="font-mono-num h-7 w-16 rounded border border-emerald-500 bg-white px-1.5 text-center text-xs text-slate-900 focus:outline-none"
+                                />
                                 <button
                                   type="button"
-                                  onClick={() => startEditing(rowIdx, colIdx, cellVal)}
-                                  title="تعديل النقطة المسموح بها"
-                                  aria-label="تعديل الخلية"
-                                  className="rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200 hover:text-slate-800 group-hover:opacity-100"
+                                  onClick={commitEdit}
+                                  aria-label="حفظ النقطة"
+                                  className="flex h-7 w-7 items-center justify-center rounded bg-emerald-700 text-white hover:bg-emerald-800"
                                 >
-                                  <Edit3 className="h-3 w-3" />
+                                  <Check className="h-3 w-3" />
                                 </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
+                              </div>
+                            ) : (
+                              <div className="group flex items-center justify-between gap-1.5">
+                                <span>
+                                  {cellVal !== undefined && cellVal !== null && cellVal !== ''
+                                    ? String(cellVal)
+                                    : ''}
+                                </span>
+                                {canEditThisCell && (
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditing(rowIdx, colIdx, cellVal)}
+                                    title="تعديل النقطة المسموح بها"
+                                    aria-label="تعديل الخلية"
+                                    className="rounded p-0.5 text-slate-400 opacity-0 transition-opacity hover:bg-slate-200 hover:text-slate-800 group-hover:opacity-100"
+                                  >
+                                    <Edit3 className="h-3 w-3" />
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </td>
+                        </React.Fragment>
                       );
                     })}
                   </tr>
@@ -549,9 +666,8 @@ export const SpreadsheetPreview: React.FC<SpreadsheetPreviewProps> = ({
           <strong className="font-mono-num text-slate-800">{filteredRowIndices.length}</strong>
         </span>
         <span>
-          {isProtected
-            ? 'الخلايا المقفلة والصيغ محفوظة كما هي، ويتم تعديل الخلايا المسموح بها فقط.'
-            : 'يتم التصدير بنفس تنسيق الملف الأصلي وإعداداته مع تحديث عمود الملاحظات.'}
+          المعدل المحسوب للمعاينة فقط ولا يُضاف إلى ملف Excel؛ يُعدَّل فقط التقدير (I) والإرشاد (J)
+          والنقاط المسموح بها.
         </span>
       </div>
     </section>

@@ -12,11 +12,12 @@ import { OPERATOR_LABELS, TONE_STYLES } from '../utils/ruleEngine';
 
 interface RuleBuilderProps {
   rules: GradingRule[];
-  fallbackRemark: string;
+  fallbackAppreciation: string;
+  fallbackGuidance: string;
   fallbackTone: SemanticTone;
   presets: RulePreset[];
   onChangeRules: (rules: GradingRule[]) => void;
-  onChangeFallback: (remark: string, tone: SemanticTone) => void;
+  onChangeFallback: (appreciation: string, guidance: string, tone: SemanticTone) => void;
   onApplyPreset: (preset: RulePreset) => void;
   onSaveCustomPreset: (name: string) => void;
 }
@@ -25,7 +26,8 @@ const TONE_OPTIONS: SemanticTone[] = ['emerald', 'sky', 'amber', 'rose', 'slate'
 
 export const RuleBuilder: React.FC<RuleBuilderProps> = ({
   rules,
-  fallbackRemark,
+  fallbackAppreciation,
+  fallbackGuidance,
   fallbackTone,
   presets,
   onChangeRules,
@@ -42,7 +44,8 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
       operator: 'lt',
       value1: '10',
       value2: '',
-      remark: 'ابذل مجهوداً أكبر',
+      appreciation: 'ناقص',
+      guidance: 'عليك بالاجتهاد أكثر',
       tone: 'amber',
     };
     onChangeRules([...rules, newRule]);
@@ -82,16 +85,17 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
         <div>
           <h2 id="rules-heading" className="text-base font-bold text-slate-900">
-            شروط وقواعد الملاحظات
+            شروط التقديرات والإرشادات
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            تُطبَّق الشروط بالترتيب من الأعلى إلى الأسفل على كل صف (إذا ... وإلا إذا ...).
+            لكل شرط على المعدل: حدد <strong>التقدير</strong> (العمود I) و<strong>الإرشاد</strong>{' '}
+            (العمود J) المخصص لك.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            aria-label="اختيار قالب جاهز"
+            aria-label="اختيار نموذج محفوظ"
             value=""
             onChange={(e) => {
               const found = presets.find((p) => p.id === e.target.value);
@@ -100,7 +104,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
             className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 focus:border-emerald-600 focus:outline-none"
           >
             <option value="" disabled>
-              استيراد قالب شروط...
+              استيراد نموذج جاهز...
             </option>
             {presets.map((p) => (
               <option key={p.id} value={p.id}>
@@ -115,7 +119,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
           >
             <BookmarkPlus className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-            <span>حفظ كقالب</span>
+            <span>حفظ كنموذج</span>
           </button>
         </div>
       </div>
@@ -129,14 +133,14 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
             type="text"
             value={presetName}
             onChange={(e) => setPresetName(e.target.value)}
-            placeholder="اسم القالب (مثلاً: سلم الرياضيات ثالثة متوسط)"
+            placeholder="اسم النموذج (مثلاً: سلم تقديرات الرياضيات)"
             className="h-9 min-w-[200px] flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
           />
           <button
             type="submit"
             className="h-9 rounded-lg bg-emerald-700 px-4 text-xs font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap shrink-0"
           >
-            حفظ محلياً
+            حفظ النموذج
           </button>
           <button
             type="button"
@@ -151,7 +155,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
       <div className="mt-4 space-y-2.5">
         {rules.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 py-6 text-center text-sm text-slate-500">
-            لا توجد شروط حالياً. أضف أول شرط لتبدأ بتوليد الملاحظات تلقائياً.
+            لا توجد شروط حالياً. أضف أول شرط لتحديد التقديرات والإرشادات تلقائياً.
           </div>
         ) : (
           rules.map((rule, index) => {
@@ -164,7 +168,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
                 className="flex flex-col gap-2.5 rounded-lg border border-slate-200 bg-slate-50/50 p-3 transition-colors hover:border-slate-300"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-[54px] text-xs font-bold text-emerald-800">
+                  <span className="min-w-[50px] text-xs font-bold text-emerald-800">
                     {index === 0 ? 'إذا' : 'وإلا إذا'}
                   </span>
 
@@ -244,34 +248,56 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-[54px] text-xs font-medium text-slate-500">الملاحظة</span>
-                  <input
-                    type="text"
-                    aria-label={`نص الملاحظة للشرط ${index + 1}`}
-                    value={rule.remark}
-                    onChange={(e) => updateRule(rule.id, { remark: e.target.value })}
-                    placeholder="اكتب الملاحظة (مثلاً: ضعيف، ابذل مجهوداً أكبر...)"
-                    className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
-                  />
+                {/* Dual output fields: Appreciation (I) + Guidance (J) */}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+                  <div className="sm:col-span-4">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      التقدير (العمود I)
+                    </label>
+                    <input
+                      type="text"
+                      value={rule.appreciation}
+                      onChange={(e) => updateRule(rule.id, { appreciation: e.target.value })}
+                      placeholder="حسن، جيد، ضعيف..."
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
 
-                  <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1">
-                    {TONE_OPTIONS.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => updateRule(rule.id, { tone: t })}
-                        title={TONE_STYLES[t].label}
-                        aria-label={`تصنيف ${TONE_STYLES[t].label}`}
-                        className={`flex h-6 w-6 items-center justify-center rounded-md transition-transform ${
-                          rule.tone === t
-                            ? 'ring-2 ring-slate-900 ring-offset-1'
-                            : 'opacity-55 hover:opacity-100'
-                        }`}
-                      >
-                        <span className={`h-3.5 w-3.5 rounded-full ${TONE_STYLES[t].dot}`} />
-                      </button>
-                    ))}
+                  <div className="sm:col-span-6">
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      الإرشاد (العمود J)
+                    </label>
+                    <input
+                      type="text"
+                      value={rule.guidance}
+                      onChange={(e) => updateRule(rule.id, { guidance: e.target.value })}
+                      placeholder="واصل أحسنت، عليك بالاجتهاد أكثر..."
+                      className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <span className="mb-1 block text-[11px] font-semibold text-slate-600">
+                      اللون
+                    </span>
+                    <div className="flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5">
+                      {TONE_OPTIONS.map((t) => (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => updateRule(rule.id, { tone: t })}
+                          title={TONE_STYLES[t].label}
+                          aria-label={`تصنيف ${TONE_STYLES[t].label}`}
+                          className={`flex h-5 w-5 items-center justify-center rounded-full transition-transform ${
+                            rule.tone === t
+                              ? 'ring-2 ring-slate-900 ring-offset-1'
+                              : 'opacity-50 hover:opacity-100'
+                          }`}
+                        >
+                          <span className={`h-3 w-3 rounded-full ${TONE_STYLES[t].dot}`} />
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -280,33 +306,57 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
         )}
 
         {/* Fallback Else Row */}
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-          <span className="min-w-[54px] text-xs font-bold text-slate-700">وإلا</span>
-          <input
-            type="text"
-            aria-label="الملاحظة الافتراضية"
-            value={fallbackRemark}
-            onChange={(e) => onChangeFallback(e.target.value, fallbackTone)}
-            placeholder="ملاحظة افتراضية عند عدم تطابق أي شرط (اختياري)"
-            className="h-9 min-w-[180px] flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
-          />
-          <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1">
-            {TONE_OPTIONS.map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => onChangeFallback(fallbackRemark, t)}
-                title={TONE_STYLES[t].label}
-                aria-label={`تصنيف ${TONE_STYLES[t].label}`}
-                className={`flex h-6 w-6 items-center justify-center rounded-md transition-transform ${
-                  fallbackTone === t
-                    ? 'ring-2 ring-slate-900 ring-offset-1'
-                    : 'opacity-55 hover:opacity-100'
-                }`}
-              >
-                <span className={`h-3.5 w-3.5 rounded-full ${TONE_STYLES[t].dot}`} />
-              </button>
-            ))}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div className="mb-2 text-xs font-bold text-slate-700">
+            وإلا (عند عدم تحقق أي شرط من الأعلى)
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-12">
+            <div className="sm:col-span-4">
+              <input
+                type="text"
+                aria-label="التقدير الافتراضي"
+                value={fallbackAppreciation}
+                onChange={(e) =>
+                  onChangeFallback(e.target.value, fallbackGuidance, fallbackTone)
+                }
+                placeholder="التقدير (مثلاً: ممتاز)"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-6">
+              <input
+                type="text"
+                aria-label="الإرشاد الافتراضي"
+                value={fallbackGuidance}
+                onChange={(e) =>
+                  onChangeFallback(fallbackAppreciation, e.target.value, fallbackTone)
+                }
+                placeholder="الإرشاد (مثلاً: عمل ممتاز، أحسنت)"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-emerald-600 focus:outline-none"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <div className="flex h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5">
+                {TONE_OPTIONS.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() =>
+                      onChangeFallback(fallbackAppreciation, fallbackGuidance, t)
+                    }
+                    title={TONE_STYLES[t].label}
+                    aria-label={`تصنيف ${TONE_STYLES[t].label}`}
+                    className={`flex h-5 w-5 items-center justify-center rounded-full transition-transform ${
+                      fallbackTone === t
+                        ? 'ring-2 ring-slate-900 ring-offset-1'
+                        : 'opacity-50 hover:opacity-100'
+                    }`}
+                  >
+                    <span className={`h-3 w-3 rounded-full ${TONE_STYLES[t].dot}`} />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -327,7 +377,7 @@ export const RuleBuilder: React.FC<RuleBuilderProps> = ({
           className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>استعادة القالب الأساسي</span>
+          <span>استعادة النموذج الأساسي</span>
         </button>
       </div>
     </section>

@@ -16,7 +16,7 @@ export const StatsSummary: React.FC<StatsSummaryProps> = ({
   const stats = useMemo(() => {
     const total = evaluations.length;
     const nums = evaluations
-      .map((e) => e.sourceNumeric)
+      .map((e) => e.calculatedAverage)
       .filter((n): n is number => n !== null);
     const countNum = nums.length;
     const avg = countNum > 0 ? nums.reduce((a, b) => a + b, 0) / countNum : null;
@@ -25,22 +25,22 @@ export const StatsSummary: React.FC<StatsSummaryProps> = ({
     const passed = nums.filter((n) => n >= passThreshold).length;
     const passRate = countNum > 0 ? (passed / countNum) * 100 : null;
 
-    const remarkMap = new Map<
+    const appMap = new Map<
       string,
       { text: string; count: number; tone: SemanticTone }
     >();
 
     for (const ev of evaluations) {
-      const txt = String(ev.finalRemark ?? '').trim() || 'بدون ملاحظة';
-      const existing = remarkMap.get(txt);
+      const txt = String(ev.finalAppreciation ?? '').trim() || 'بدون تقدير';
+      const existing = appMap.get(txt);
       if (existing) {
         existing.count += 1;
       } else {
-        remarkMap.set(txt, { text: txt, count: 1, tone: ev.tone });
+        appMap.set(txt, { text: txt, count: 1, tone: ev.tone });
       }
     }
 
-    const breakdown = Array.from(remarkMap.values()).sort((a, b) => b.count - a.count);
+    const breakdown = Array.from(appMap.values()).sort((a, b) => b.count - a.count);
 
     return { total, countNum, avg, max, min, passRate, passed, breakdown };
   }, [evaluations, passThreshold]);
@@ -58,7 +58,7 @@ export const StatsSummary: React.FC<StatsSummaryProps> = ({
             ملخص النتائج والإحصائيات
           </h2>
           <p className="mt-0.5 text-xs text-slate-500">
-            توزيع التلاميذ ومؤشرات الأداء للورقة الحالية
+            توزيع التلاميذ ومؤشرات الأداء استناداً إلى المعدل المحسوب
           </p>
         </div>
 
@@ -89,15 +89,15 @@ export const StatsSummary: React.FC<StatsSummaryProps> = ({
           </div>
         </div>
         <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-          <div className="text-xs text-slate-500">أعلى نقطة</div>
+          <div className="text-xs text-slate-500">أعلى معدل</div>
           <div className="font-mono-num mt-1 text-xl font-bold text-emerald-700">
-            {stats.max !== null ? stats.max : '—'}
+            {stats.max !== null ? stats.max.toFixed(2) : '—'}
           </div>
         </div>
         <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-          <div className="text-xs text-slate-500">أدنى نقطة</div>
+          <div className="text-xs text-slate-500">أدنى معدل</div>
           <div className="font-mono-num mt-1 text-xl font-bold text-rose-700">
-            {stats.min !== null ? stats.min : '—'}
+            {stats.min !== null ? stats.min.toFixed(2) : '—'}
           </div>
         </div>
         <div className="col-span-2 rounded-lg border border-slate-100 bg-slate-50/70 p-3 sm:col-span-1">

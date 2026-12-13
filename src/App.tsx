@@ -40,6 +40,7 @@ import {
 } from './utils/excelService';
 import {
   BUILTIN_PRESETS,
+  computeRowFormulaAverage,
   evaluateRules,
   isCellEmpty,
   loadCustomPresets,
@@ -51,6 +52,11 @@ import {
 } from './utils/ruleEngine';
 
 type ActiveView = 'workspace' | 'presets' | 'guide';
+
+interface SheetOverrides {
+  appreciation: Record<number, string>;
+  guidance: Record<number, string>;
+}
 
 export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -67,10 +73,7 @@ export default function App() {
   const [activeSheetName, setActiveSheetName] = useState<string>('');
   const [mappingsBySheet, setMappingsBySheet] = useState<Record<string, SheetMapping>>({});
   const [applyToAllSheets, setApplyToAllSheets] = useState<boolean>(true);
-  const [manualOverrides, setManualOverrides] = useState<Record<string, Record<number, string>>>(
-    {}
-  );
-  // Tracks explicit user edits to unlocked cells (like marks cells): sheetName -> "row:col" -> value
+  const [manualOverrides, setManualOverrides] = useState<Record<string, SheetOverrides>>({});
   const [editedCells, setEditedCells] = useState<
     Record<string, Record<string, CellValue>>
   >({});
@@ -81,9 +84,13 @@ export default function App() {
     const saved = loadSavedActiveRules();
     return saved ? saved.rules : BUILTIN_PRESETS[0].rules;
   });
-  const [fallbackRemark, setFallbackRemark] = useState<string>(() => {
+  const [fallbackAppreciation, setFallbackAppreciation] = useState<string>(() => {
     const saved = loadSavedActiveRules();
-    return saved ? saved.fallbackRemark : BUILTIN_PRESETS[0].fallbackRemark;
+    return saved ? saved.fallbackAppreciation : BUILTIN_PRESETS[0].fallbackAppreciation;
+  });
+  const [fallbackGuidance, setFallbackGuidance] = useState<string>(() => {
+    const saved = loadSavedActiveRules();
+    return saved ? saved.fallbackGuidance : BUILTIN_PRESETS[0].fallbackGuidance;
   });
   const [fallbackTone, setFallbackTone] = useState<SemanticTone>(() => {
     const saved = loadSavedActiveRules();
@@ -94,8 +101,13 @@ export default function App() {
   const allPresets = useMemo(() => [...BUILTIN_PRESETS, ...customPresets], [customPresets]);
 
   useEffect(() => {
-    saveActiveRules({ rules, fallbackRemark, fallbackTone });
-  }, [rules, fallbackRemark, fallbackTone]);
+    saveActiveRules({
+      rules,
+      fallbackAppreciation,
+      fallbackGuidance,
+      fallbackTone,
+    });
+  }, [rules, fallbackAppreciation, fallbackGuidance, fallbackTone]);
 
   const showToast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -148,7 +160,7 @@ export default function App() {
   const handleLoadSample = () => {
     const sample = createSampleWorkbook();
     loadParsedResult(sample);
-    showToast('تم تحميل الملف التجريبي (قسمين)');
+    showToast('تم تحميل الملف التجريبي (الأعمدة E و G و H -> التقديرات I والإرشادات J)');
   };
 
   const activeSheet = useMemo(
@@ -164,9 +176,20 @@ export default function App() {
       headerRowIndex: 0,
       startRowIndex: 1,
       endRowIndex: 0,
-      sourceColIndex: 0,
-      targetColIndex: 1,
-      newTargetHeader: 'ملاحظة الأستاذ',
+      sourceMode: 'formula',
+      sourceColIndex: 4,
+      formula: {
+        col1Index: 4,
+        weight1: 1,
+        col2Index: 6,
+        weight2: 1,
+        col3Index: 7,
+        weight3: 2,
+        divisor: 4,
+        treatEmptyAsZero: false,
+      },
+      appreciationColIndex: 8,
+      guidanceColIndex: 9,
       overwriteExisting: true,
     };
   }, [activeSheetName, mappingsBySheet]);
@@ -189,11 +212,6 @@ export default function App() {
     });
   };
 
-  const maxCols = useMemo(() => {
-    if (!activeSheet) return 0;
-    return activeSheet.rows.reduce((max, r) => Math.max(max, r.length), 0);
-  }, [activeSheet]);
-
   const columnOptions = useMemo(() => {
     if (!activeSheet) return [];
     return getColumnOptions(
@@ -204,51 +222,94 @@ export default function App() {
   }, [activeSheet, activeMapping.headerRowIndex]);
 
   const evaluateSheetRows = useCallback(
-    (sheet: SheetData, mapping: SheetMapping, sheetOverrides: Record<number, string>) => {
+    (sheet: SheetData, mapping: SheetMapping, overrides?: SheetOverrides) => {
       const evalMap = new Map<number, RowEvaluation>();
       const start = Math.max(0, mapping.startRowIndex);
       const end = Math.min(sheet.rows.length - 1, mapping.endRowIndex);
+      const appOv = overrides?.appreciation || {};
+      const guidOv = overrides?.guidance || {};
 
       for (let r = start; r <= end; r++) {
         const row = sheet.rows[r] || [];
-        const sourceRaw = row[mapping.sourceColIndex];
-        const existingTarget = row[mapping.targetColIndex];
-        const sourceNumeric = parseNumericCell(sourceRaw);
 
-        const targetRef = `${columnIndexToLetter(mapping.targetColIndex)}${r + 1}`.toUpperCase();
-        const isFormulaTarget = sheet.protection.formulaCells.has(targetRef);
-        const isTargetLocked =
-          isFormulaTarget ||
-          (sheet.protection.isProtected && !sheet.protection.unlockedCells.has(targetRef));
+        const calculatedAverage =
+          mapping.sourceMode === 'formula'
+            ? computeRowFormulaAverage(row, mapping.formula)
+            : parseNumericCell(row[mapping.sourceColIndex]);
 
-        const evaluated = evaluateRules(sourceRaw, rules, fallbackRemark, fallbackTone);
-        const hasManual = Object.prototype.hasOwnProperty.call(sheetOverrides, r);
-        const manualVal = hasManual ? sheetOverrides[r] : undefined;
+        const evalInput: CellValue =
+          mapping.sourceMode === 'formula'
+            ? calculatedAverage
+            : calculatedAverage !== null
+            ? calculatedAverage
+            : row[mapping.sourceColIndex];
 
-        let finalRemark: CellValue = existingTarget;
-        if (!isTargetLocked) {
-          if (hasManual) {
-            finalRemark = manualVal;
-          } else if (mapping.overwriteExisting || isCellEmpty(existingTarget)) {
-            finalRemark = evaluated.remark !== null ? evaluated.remark : existingTarget;
+        const evaluated = evaluateRules(
+          evalInput,
+          rules,
+          fallbackAppreciation,
+          fallbackGuidance,
+          fallbackTone
+        );
+
+        const appCol = mapping.appreciationColIndex;
+        const guidCol = mapping.guidanceColIndex;
+
+        const existingApp = row[appCol];
+        const existingGuid = row[guidCol];
+
+        const appRef = `${columnIndexToLetter(appCol)}${r + 1}`.toUpperCase();
+        const guidRef = `${columnIndexToLetter(guidCol)}${r + 1}`.toUpperCase();
+
+        const isAppreciationLocked =
+          sheet.protection.formulaCells.has(appRef) ||
+          (sheet.protection.isProtected && !sheet.protection.unlockedCells.has(appRef));
+
+        const isGuidanceLocked =
+          sheet.protection.formulaCells.has(guidRef) ||
+          (sheet.protection.isProtected && !sheet.protection.unlockedCells.has(guidRef));
+
+        const hasManualApp = Object.prototype.hasOwnProperty.call(appOv, r);
+        const hasManualGuid = Object.prototype.hasOwnProperty.call(guidOv, r);
+
+        let finalAppreciation: CellValue = existingApp;
+        if (!isAppreciationLocked) {
+          if (hasManualApp) {
+            finalAppreciation = appOv[r];
+          } else if (mapping.overwriteExisting || isCellEmpty(existingApp)) {
+            finalAppreciation =
+              evaluated.appreciation !== null ? evaluated.appreciation : existingApp;
+          }
+        }
+
+        let finalGuidance: CellValue = existingGuid;
+        if (!isGuidanceLocked) {
+          if (hasManualGuid) {
+            finalGuidance = guidOv[r];
+          } else if (mapping.overwriteExisting || isCellEmpty(existingGuid)) {
+            finalGuidance =
+              evaluated.guidance !== null ? evaluated.guidance : existingGuid;
           }
         }
 
         evalMap.set(r, {
           rowIndex: r,
-          sourceRaw,
-          sourceNumeric,
-          computedRemark: evaluated.remark,
+          calculatedAverage,
+          computedAppreciation: evaluated.appreciation,
+          computedGuidance: evaluated.guidance,
           tone: evaluated.tone,
           matchedRuleId: evaluated.ruleId,
-          isManualOverride: hasManual && !isTargetLocked,
-          finalRemark,
-          isTargetLocked,
+          isManualAppreciation: hasManualApp && !isAppreciationLocked,
+          isManualGuidance: hasManualGuid && !isGuidanceLocked,
+          finalAppreciation,
+          finalGuidance,
+          isAppreciationLocked,
+          isGuidanceLocked,
         });
       }
       return evalMap;
     },
-    [rules, fallbackRemark, fallbackTone]
+    [rules, fallbackAppreciation, fallbackGuidance, fallbackTone]
   );
 
   const activeEvaluations = useMemo(() => {
@@ -256,7 +317,7 @@ export default function App() {
     return evaluateSheetRows(
       activeSheet,
       activeMapping,
-      manualOverrides[activeSheet.name] || {}
+      manualOverrides[activeSheet.name]
     );
   }, [activeSheet, activeMapping, manualOverrides, evaluateSheetRows]);
 
@@ -279,7 +340,7 @@ export default function App() {
       const patches: CellPatch[] = [];
       const seenCoords = new Set<string>();
 
-      // Include any explicitly edited unlocked cells (e.g. marks cells)
+      // Include any explicitly edited unlocked mark cells
       const sheetCellEdits = editedCells[sheet.name] || {};
       for (const [key, val] of Object.entries(sheetCellEdits)) {
         const [rStr, cStr] = key.split(':');
@@ -292,40 +353,38 @@ export default function App() {
       }
 
       if (shouldProcess) {
-        const evals = evaluateSheetRows(sheet, mapping, manualOverrides[sheet.name] || {});
-        const targetCol = mapping.targetColIndex;
-
-        for (let r = 0; r < clonedRows.length; r++) {
-          while (clonedRows[r].length <= targetCol) {
-            clonedRows[r].push('');
-          }
-        }
-
-        // Only write a new column header if sheet is unlocked AND user added a brand-new column
-        const sheetMaxCols = sheet.rows.reduce((max, r) => Math.max(max, r.length), 0);
-        if (
-          !sheet.protection.isProtected &&
-          targetCol >= sheetMaxCols &&
-          clonedRows[mapping.headerRowIndex]
-        ) {
-          const headerVal = mapping.newTargetHeader.trim() || 'ملاحظة الأستاذ';
-          clonedRows[mapping.headerRowIndex][targetCol] = headerVal;
-          patches.push({ row: mapping.headerRowIndex, col: targetCol, value: headerVal });
-        }
+        const evals = evaluateSheetRows(sheet, mapping, manualOverrides[sheet.name]);
+        const appCol = mapping.appreciationColIndex;
+        const guidCol = mapping.guidanceColIndex;
 
         evals.forEach((ev, rowIdx) => {
-          if (ev.isTargetLocked) return; // Never touch locked or formula cells
+          if (!clonedRows[rowIdx]) return;
 
-          const origVal = sheet.rows[rowIdx]?.[targetCol] ?? '';
-          const nextVal = ev.finalRemark ?? '';
-          clonedRows[rowIdx][targetCol] = nextVal;
+          // Patch Appreciation column (I) — NEVER average
+          if (!ev.isAppreciationLocked) {
+            const origApp = sheet.rows[rowIdx]?.[appCol] ?? '';
+            const nextApp = ev.finalAppreciation ?? '';
+            clonedRows[rowIdx][appCol] = nextApp;
+            if (String(origApp) !== String(nextApp) || ev.isManualAppreciation) {
+              const coord = `${rowIdx}:${appCol}`;
+              if (!seenCoords.has(coord)) {
+                patches.push({ row: rowIdx, col: appCol, value: nextApp });
+                seenCoords.add(coord);
+              }
+            }
+          }
 
-          // Only queue patch if value changed or manual override was applied
-          if (String(origVal) !== String(nextVal) || ev.isManualOverride) {
-            const coord = `${rowIdx}:${targetCol}`;
-            if (!seenCoords.has(coord)) {
-              patches.push({ row: rowIdx, col: targetCol, value: nextVal });
-              seenCoords.add(coord);
+          // Patch Guidance column (J) — only if distinct from Appreciation column
+          if (!ev.isGuidanceLocked && guidCol !== appCol) {
+            const origGuid = sheet.rows[rowIdx]?.[guidCol] ?? '';
+            const nextGuid = ev.finalGuidance ?? '';
+            clonedRows[rowIdx][guidCol] = nextGuid;
+            if (String(origGuid) !== String(nextGuid) || ev.isManualGuidance) {
+              const coord = `${rowIdx}:${guidCol}`;
+              if (!seenCoords.has(coord)) {
+                patches.push({ row: rowIdx, col: guidCol, value: nextGuid });
+                seenCoords.add(coord);
+              }
             }
           }
         });
@@ -362,7 +421,7 @@ export default function App() {
       );
       showToast(
         format === 'xlsx'
-          ? 'تم تصدير ملف Excel بنفس التنسيق والأقفال الأصلية'
+          ? 'تم تصدير ملف Excel بالتقديرات والإرشادات مع الحفاظ على التنسيق والأقفال'
           : 'تم تصدير ملف CSV بنجاح'
       );
     } catch {
@@ -372,57 +431,76 @@ export default function App() {
 
   const handleApplyPreset = (preset: RulePreset) => {
     setRules(preset.rules.map((r) => ({ ...r, id: `${r.id}-${Date.now()}` })));
-    setFallbackRemark(preset.fallbackRemark);
+    setFallbackAppreciation(preset.fallbackAppreciation);
+    setFallbackGuidance(preset.fallbackGuidance);
     setFallbackTone(preset.fallbackTone);
     if (preset.scaleLabel.includes('100')) setPassThreshold(50);
     else if (preset.scaleLabel.includes('10')) setPassThreshold(5);
     else setPassThreshold(10);
-    showToast(`تم تطبيق قالب "${preset.name}"`);
+    showToast(`تم تطبيق نموذج "${preset.name}"`);
   };
 
   const handleSaveCustomPreset = (name: string) => {
     const newPreset: RulePreset = {
       id: `custom-${Date.now()}`,
       name,
-      description: `قالب مخصص يحتوي على ${rules.length} شروط`,
+      description: `نموذج مخصص يحتوي على ${rules.length} شروط للتقديرات والإرشادات`,
       scaleLabel: 'مخصص',
       rules: rules.map((r) => ({ ...r })),
-      fallbackRemark,
+      fallbackAppreciation,
+      fallbackGuidance,
       fallbackTone,
       isCustom: true,
     };
     const next = [...customPresets, newPreset];
     setCustomPresets(next);
     saveCustomPresets(next);
-    showToast(`تم حفظ القالب "${name}"`);
+    showToast(`تم حفظ النموذج "${name}"`);
   };
 
   const handleDeleteCustomPreset = (id: string) => {
     const next = customPresets.filter((p) => p.id !== id);
     setCustomPresets(next);
     saveCustomPresets(next);
-    showToast('تم حذف القالب');
+    showToast('تم حذف النموذج');
   };
 
-  const handleManualOverride = (rowIndex: number, value: string) => {
-    if (!activeSheetName) return;
-    setManualOverrides((prev) => ({
-      ...prev,
-      [activeSheetName]: {
-        ...(prev[activeSheetName] || {}),
-        [rowIndex]: value,
-      },
-    }));
-  };
-
-  const handleClearManualOverride = (rowIndex: number) => {
+  const handleManualOverride = (
+    rowIndex: number,
+    target: 'appreciation' | 'guidance',
+    value: string
+  ) => {
     if (!activeSheetName) return;
     setManualOverrides((prev) => {
-      const sheetMap = { ...(prev[activeSheetName] || {}) };
-      delete sheetMap[rowIndex];
+      const current = prev[activeSheetName] || { appreciation: {}, guidance: {} };
       return {
         ...prev,
-        [activeSheetName]: sheetMap,
+        [activeSheetName]: {
+          ...current,
+          [target]: {
+            ...current[target],
+            [rowIndex]: value,
+          },
+        },
+      };
+    });
+  };
+
+  const handleClearManualOverride = (
+    rowIndex: number,
+    target: 'appreciation' | 'guidance'
+  ) => {
+    if (!activeSheetName) return;
+    setManualOverrides((prev) => {
+      const current = prev[activeSheetName] || { appreciation: {}, guidance: {} };
+      const nextTargetMap = { ...current[target] };
+      delete nextTargetMap[rowIndex];
+      return {
+        ...prev,
+        [activeSheetName]: {
+          ...current,
+          [target]: nextTargetMap,
+        },
       };
     });
   };
@@ -517,7 +595,7 @@ export default function App() {
                   : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
-              القوالب الجاهزة
+              النماذج المحفوظة
             </button>
             <button
               type="button"
@@ -575,7 +653,7 @@ export default function App() {
               activeView === 'presets' ? 'text-emerald-800' : 'text-slate-600'
             }`}
           >
-            القوالب الجاهزة
+            النماذج المحفوظة
           </button>
           <button
             type="button"
@@ -626,11 +704,13 @@ export default function App() {
             <div className="no-print flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
               <div>
                 <h1 className="text-2xl font-extrabold text-slate-900 sm:text-3xl">
-                  توليد ملاحظات التلاميذ تلقائياً
+                  حساب المعدل وتوليد التقديرات والإرشادات
                 </h1>
                 <p className="mt-1 text-sm text-slate-600">
-                  استورد كشف النقاط، حدد عمود المعدل وعمود الملاحظة، وسيتم ملء الخلايا المسموح بها
-                  مع الحفاظ الكامل على تنسيق الملف وأقفاله.
+                  يحسب التطبيق المعدل من <span className="font-mono-num font-bold">(E + G + 2×H) ÷ 4</span>{' '}
+                  للمعاينة فقط دون إضافته لملف Excel، ويملأ عمود التقديرات (
+                  <span className="font-mono-num font-bold">I</span>) وعمود الإرشادات (
+                  <span className="font-mono-num font-bold">J</span>).
                 </p>
               </div>
 
@@ -669,7 +749,6 @@ export default function App() {
                 {activeSheet && (
                   <ColumnMapper
                     totalRows={activeSheet.rows.length}
-                    maxCols={maxCols}
                     columnOptions={columnOptions}
                     mapping={activeMapping}
                     sheetCount={sheets.length}
@@ -682,12 +761,14 @@ export default function App() {
 
                 <RuleBuilder
                   rules={rules}
-                  fallbackRemark={fallbackRemark}
+                  fallbackAppreciation={fallbackAppreciation}
+                  fallbackGuidance={fallbackGuidance}
                   fallbackTone={fallbackTone}
                   presets={allPresets}
                   onChangeRules={setRules}
-                  onChangeFallback={(remark, tone) => {
-                    setFallbackRemark(remark);
+                  onChangeFallback={(app, guid, tone) => {
+                    setFallbackAppreciation(app);
+                    setFallbackGuidance(guid);
                     setFallbackTone(tone);
                   }}
                   onApplyPreset={handleApplyPreset}
@@ -728,11 +809,11 @@ export default function App() {
           <div className="space-y-6">
             <div className="border-b border-slate-200 pb-4">
               <h1 className="text-2xl font-extrabold text-slate-900">
-                القوالب الجاهزة وقوالبك المحفوظة
+                النماذج الجاهزة ونماذجك المحفوظة
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                اختر أحد سلالم التنقيط الجاهزة لتطبيقه فوراً في مساحة العمل، أو أدر قوالبك
-                المخصصة المحفوظة على جهازك.
+                اختر أحد نماذج التقديرات والإرشادات الجاهزة لتطبيقه فوراً في مساحة العمل، أو أدر
+                نماذجك المخصصة المحفوظة على جهازك.
               </p>
             </div>
 
@@ -752,7 +833,7 @@ export default function App() {
                           {preset.isCustom && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="font-semibold text-emerald-700">قالب شخصي</span>
+                              <span className="font-semibold text-emerald-700">نموذج شخصي</span>
                             </>
                           )}
                         </div>
@@ -764,7 +845,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleDeleteCustomPreset(preset.id)}
-                          aria-label={`حذف قالب ${preset.name}`}
+                          aria-label={`حذف نموذج ${preset.name}`}
                           className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
                         >
                           <Trash2 className="h-4 w-4" />
@@ -776,11 +857,11 @@ export default function App() {
                       {preset.rules.map((r) => (
                         <div
                           key={r.id}
-                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
+                          className="grid grid-cols-12 items-center gap-2 px-3 py-2 text-xs"
                         >
-                          <span className="font-mono-num font-semibold text-slate-700">
+                          <span className="col-span-3 font-mono-num font-semibold text-slate-700">
                             {r.operator === 'empty'
-                              ? 'خلية فارغة'
+                              ? 'فارغة'
                               : r.operator === 'between'
                               ? `${r.value1} — ${r.value2}`
                               : `${
@@ -797,20 +878,24 @@ export default function App() {
                                     : '≠'
                                 } ${r.value1}`}
                           </span>
-                          <span className="flex items-center gap-2 font-medium text-slate-900">
+                          <span className="col-span-3 flex items-center gap-1.5 font-bold text-slate-900">
                             <span
-                              className={`h-2 w-2 rounded-full ${TONE_STYLES[r.tone].dot}`}
+                              className={`h-2 w-2 shrink-0 rounded-full ${TONE_STYLES[r.tone].dot}`}
                               aria-hidden="true"
                             />
-                            <span>{r.remark}</span>
+                            <span>{r.appreciation}</span>
                           </span>
+                          <span className="col-span-6 text-slate-600">{r.guidance}</span>
                         </div>
                       ))}
-                      {preset.fallbackRemark && (
-                        <div className="flex items-center justify-between gap-3 px-3 py-2 text-xs">
-                          <span className="font-semibold text-slate-500">وإلا</span>
-                          <span className="font-medium text-slate-900">
-                            {preset.fallbackRemark}
+                      {(preset.fallbackAppreciation || preset.fallbackGuidance) && (
+                        <div className="grid grid-cols-12 items-center gap-2 px-3 py-2 text-xs">
+                          <span className="col-span-3 font-semibold text-slate-500">وإلا</span>
+                          <span className="col-span-3 font-bold text-slate-900">
+                            {preset.fallbackAppreciation}
+                          </span>
+                          <span className="col-span-6 text-slate-600">
+                            {preset.fallbackGuidance}
                           </span>
                         </div>
                       )}
@@ -827,7 +912,7 @@ export default function App() {
                       className="inline-flex h-10 items-center gap-2 rounded-lg bg-emerald-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap shrink-0"
                     >
                       <Layers className="h-4 w-4" aria-hidden="true" />
-                      <span>اعتماد هذا القالب</span>
+                      <span>اعتماد هذا النموذج</span>
                     </button>
                   </div>
                 </article>
@@ -843,7 +928,8 @@ export default function App() {
                 دليل استخدام تطبيق ملاحظات الاستاذ
               </h1>
               <p className="mt-1 text-sm text-slate-600">
-                خطوات سريعة لإدخال ملف النقاط وتصدير الملاحظات مع الحفاظ الكامل على الملف الأصلي.
+                شرح طريقة حساب المعدل تلقائياً وتوليد التقديرات والإرشادات مع الحفاظ الكامل على
+                الملف الأصلي.
               </p>
             </div>
 
@@ -851,27 +937,27 @@ export default function App() {
               <section className="rounded-xl border border-slate-200 bg-white p-5">
                 <div className="flex items-center gap-2.5 text-base font-bold text-slate-900">
                   <FileSpreadsheet className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-                  <h2>01. الحفاظ على أقفال الملف وتنسيقاته</h2>
+                  <h2>01. حساب المعدل دون تعديل بنية Excel</h2>
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  عند استيراد ملف <span className="font-mono-num">.xlsx</span> محمي (مثل كشوف
-                  النقاط الرسمية)، يكتشف التطبيق الخلايا المقفلة والصيغ الحسابية ولا يلمسها إطلاقاً،
-                  ويعدّل فقط خلايا النقاط والملاحظات المسموح بتعديلها مع إبقاء كافة الألوان
-                  والحدود وإعدادات الطباعة والاتجاه كما هي عند التصدير.
+                  يقوم التطبيق بحساب المعدل لكل تلميذ وفق الصيغة:{' '}
+                  <span className="font-mono-num font-bold">(E + G + 2×H) ÷ 4</span> داخل واجهة
+                  المعاينة فقط، ولا يُكتب هذا المعدل في ملف Excel إطلاقاً. كما يحافظ التطبيق عند
+                  التصدير على جميع أقفال الحماية والألوان والترويسات العليا للملف.
                 </p>
               </section>
 
               <section className="rounded-xl border border-slate-200 bg-white p-5">
                 <div className="flex items-center gap-2.5 text-base font-bold text-slate-900">
                   <BookOpen className="h-5 w-5 text-emerald-700" aria-hidden="true" />
-                  <h2>02. ضبط الأعمدة والشروط</h2>
+                  <h2>02. تعبئة التقديرات (I) والإرشادات (J)</h2>
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  حدد العمود المصدري الذي يضم النقطة أو المعدل (مثلاً العمود{' '}
-                  <span className="font-mono-num font-bold">E</span>)، ثم حدد العمود الهدف الذي
-                  ستُكتب فيه الملاحظة (مثلاً العمود{' '}
-                  <span className="font-mono-num font-bold">F</span>). تُقرأ الشروط بالترتيب من
-                  الأعلى للأسفل، وبإمكانك النقر على أي خلية مسموح بها لتعديلها يدوياً عند الحاجة.
+                  لكل شرط على المعدل، يمكنك تخصيص التقدير المناسب (مثل: حسن، جيد، ضعيف) لعمود{' '}
+                  <span className="font-mono-num font-bold">I</span>، والإرشاد التربوي (مثل: واصل
+                  أحسنت، عمل ممتاز، عليك بالاجتهاد أكثر) لعمود{' '}
+                  <span className="font-mono-num font-bold">J</span>، مع إمكانية حفظ إعداداتك
+                  كنموذج لإعادة استخدامه لاحقاً دون اتصال بالإنترنت.
                 </p>
               </section>
 
@@ -883,12 +969,11 @@ export default function App() {
                 <ul className="mt-2 space-y-2 text-sm leading-relaxed text-slate-600">
                   <li>
                     <strong>على الكمبيوتر وAndroid:</strong> اضغط على زر{' '}
-                    <strong>تثبيت التطبيق</strong> في الشريط العلوي أو من قائمة المتصفح لتثبيته
-                    كتطبيق مستقل يعمل بدون إنترنت.
+                    <strong>تثبيت التطبيق</strong> في الشريط العلوي لتثبيته والعمل دون إنترنت.
                   </li>
                   <li>
-                    <strong>على iPhone وiPad:</strong> افتح التطبيق في متصفح Safari ثم اضغط على زر{' '}
-                    <strong>مشاركة</strong> واختر <strong>إضافة إلى الشاشة الرئيسية</strong>.
+                    <strong>على iPhone وiPad:</strong> افتح التطبيق في Safari واضغط{' '}
+                    <strong>مشاركة</strong> ثم <strong>إضافة إلى الشاشة الرئيسية</strong>.
                   </li>
                 </ul>
               </section>
